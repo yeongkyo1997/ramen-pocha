@@ -49,3 +49,17 @@ bun test -t "다음 날"              # 이름으로 테스트 고르기
 - 단계에 맞지 않는 `Action`은 오류가 아니다. `reduce`가 받은 상태 객체를 그대로 돌려준다.
 - 돈은 원 단위 정수다.
 - 플레이어에게 보이는 글은 한국어로 쓴다.
+
+## Agent skills
+
+### Issue tracker
+
+이슈와 스펙은 GitHub Issues(`yeongkyo1997/ramen-pocha`)에 두고 `gh`로 다룬다. `docs/agents/issue-tracker.md` 참고.
+
+### Triage labels
+
+기본 라벨 다섯 개를 이름 그대로 쓴다. `docs/agents/triage-labels.md` 참고.
+
+### Domain docs
+
+single-context. 루트의 `GLOSSARY.md`와 `docs/adr/`를 쓴다. `docs/agents/domain.md` 참고.
