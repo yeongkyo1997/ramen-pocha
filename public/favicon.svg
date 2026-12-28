@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>라멘 포차</title>
+  <path d="M32 2v8" stroke="#3a2418" stroke-width="4" stroke-linecap="round"/>
+  <rect x="8" y="11" width="48" height="42" rx="18" fill="#dc3f1a"/>
+  <rect x="15" y="11" width="34" height="42" rx="15" fill="#f0641f"/>
+  <rect x="20" y="7" width="24" height="7" rx="2" fill="#3a2418"/>
+  <rect x="20" y="50" width="24" height="7" rx="2" fill="#3a2418"/>
+  <path d="M25 18q4 3 0 6M32 17q4 3 0 6M39 18q4 3 0 6" fill="none" stroke="#fff3d6" stroke-width="3" stroke-linecap="round"/>
+  <path d="M16 28h32a16 16 0 0 1-9 15v3H25v-3a16 16 0 0 1-9-15z" fill="#fff3d6"/>
+</svg>
