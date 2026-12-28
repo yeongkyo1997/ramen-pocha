@@ -1,0 +1,41 @@
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #12141f;
+  color: #fff3df;
+  font-family: "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+
+#stage {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+}
+
+#hud {
+  position: fixed;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+#hud p {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  text-shadow: 0 1px 4px #000;
+}
+
+#hud button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 6px;
+  background: #e8591c;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
