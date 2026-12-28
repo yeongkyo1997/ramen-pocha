@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --base=./",
     "preview": "vite preview",
     "model": "bun tools/model/convert.ts models/pocha.built.json.gz src/stage/pocha.glb",
     "test": "bun test",

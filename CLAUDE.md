@@ -20,6 +20,8 @@ bun test -t "다음 날"              # 이름으로 테스트 고르기
 
 `vite build`는 타입을 검사하지 않는다. `bun run typecheck`는 tsconfig 네 개(전체, `src/sim`, `tests`, `tools`)를 차례로 검사한다.
 
+`main`에 푸시하면 `.github/workflows/deploy.yml`이 `bun run check`를 돌리고 https://yeongkyo1997.github.io/ramen-pocha/ 에 배포한다. 사이트가 하위 경로에 있으므로 빌드는 상대 경로(`--base=./`)를 쓴다.
+
 ## 구조
 
 데이터는 한 방향으로 흐른다. 입력이 `Action`이 되고, `reduce`가 새 `GameState`를 만들고, 화면이 그 상태를 그린다. 이 연결은 `src/main.ts`에만 있다.
