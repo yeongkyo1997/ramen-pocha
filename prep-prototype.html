@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>[시제품] 재료 손질의 손맛</title>
+<!-- 버릴 시제품. 질문: 낮에 어떤 재료를 어떤 손동작으로 손질하는가? (이슈 #9) 파일을 바로 열면 된다. -->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100dvh;overflow:hidden;background:#3a2a20;color:#fff3df;font-family:"Apple SD Gothic Neo","Noto Sans KR",sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+body{display:flex;flex-direction:column}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:8px;justify-content:center;background:#241812}
+button{min-height:44px;min-width:44px;border:0;border-radius:8px;padding:0 13px;font:700 14px inherit;font-family:inherit;background:#5a4030;color:#fff3df}
+button.on{background:#e8591c}
+#stage{position:relative;flex:1;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#hint,#info{position:absolute;left:8px;right:8px;text-align:center;pointer-events:none;text-shadow:0 1px 4px #000;font-weight:700}
+#hint{top:8px;font-size:15px}#info{bottom:8px;font-size:14px}
+#end{position:absolute;inset:0;background:#000b;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
+#end.show{display:flex}#end b{font-size:26px}
+</style></head><body>
+<nav id="foods"></nav><nav id="ways"></nav>
+<div id="stage"><canvas></canvas><div id="hint"></div><div id="info"></div>
+<div id="end"><b></b><span></span><button id="again">다시 하기</button></div></div>
+<script>
+const $=s=>document.querySelector(s),cv=$('canvas'),c=cv.getContext('2d');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+let ac;function snd(f,d,type='triangle',v=.15){try{ac??=new AudioContext;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f*.5,ac.currentTime+d);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch{}}
+const chop=()=>{snd(190,.07,'square',.12);snd(900,.03)},ding=()=>snd(880,.18),bad=()=>snd(120,.2,'sawtooth',.08);
+let pops=[];const pop=(s,x,y,col)=>pops.push({s,x,y,col,t:0});
+const GOOD='#7dff9b',MID='#ffd23c',BAD='#ff7a6b';
+function rr(x,y,w,h,r,f){c.fillStyle=f;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
+function circ(x,y,r,f){c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+function line(x1,y1,x2,y2,col,w=2,dash=[]){c.strokeStyle=col;c.lineWidth=w;c.setLineDash(dash);c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.setLineDash([])}
+function board(){rr(10,70,380,270,16,'#b98350');for(let i=0;i<5;i++)rr(20,92+i*50,360,3,2,'#a87443')}
+function knife(x,y){c.save();c.translate(x,y);rr(-3,-90,6,90,2,'#dfe6ea');rr(-3,-90,2,90,1,'#fff');rr(-6,-150,12,62,4,'#3a2417');c.restore()}
+// 두께 점수: 목표에서 벗어난 비율
+const thick=(w,T)=>clamp(100-Math.max(0,Math.abs(w-T)/T-.12)*150,0,100);
+function judge(w,T,x,y){const s=thick(w,T);if(s>=90){pop('딱!',x,y,GOOD);ding()}else pop(w>T?'두꺼워요':'얇아요',x,y,s>60?MID:BAD);return s}
+
+/* ---------- 파 ---------- */
+function paDraw(left,right,slices,y=200){ // 남은 파 + 썰린 조각
+  if(right>left){rr(left,y-17,right-left,34,6,'#4f9d3c');rr(left,y-11,right-left,7,3,'#78c25c');c.fillStyle='#d9efb8';c.beginPath();c.ellipse(right,y,5,17,0,0,7);c.fill()}
+  for(const s of slices){c.fillStyle=s.q>=90?'#8fd46a':'#6d9e50';c.beginPath();c.ellipse(s.x,s.y,Math.max(3,s.w*.3),15,s.r,0,7);c.fill();c.fillStyle='#e4f5c6';c.beginPath();c.ellipse(s.x,s.y,Math.max(1,s.w*.14),7,s.r,0,7);c.fill()}
+}
+const pile=(i,w,q)=>({x:120+(i%8)*24+Math.random()*8,y:285+Math.floor(i/8)*28,w,q,r:Math.random()*2-1});
+const N=14,T=20;
+const paA={name:'가 · 하나씩 긋기',hint:'점선에 맞춰 파를 위에서 아래로 그어 써세요',
+ init(){this.r=350;this.q=[];this.s=[]},
+ down(p){this.a=p.y<185?p:null},
+ move(p,o){if(this.a&&o.y<200&&p.y>=200){const x=o.x+(p.x-o.x)*(200-o.y)/(p.y-o.y),w=this.r-x;this.a=null;if(w<3||x<30)return;chop();const q=judge(w,T,x,150);this.q.push(q);this.s.push(pile(this.s.length,w,q));this.r=x;if(this.q.length>=N||this.r<60)finish(avg(this.q))}else if(p.y<185)this.a??=p},
+ draw(){board();paDraw(40,this.r,this.s);line(this.r-T,160,this.r-T,240,'#fff',2,[5,5]);if(P.on)knife(P.x,P.y)},
+ info(){return this.q.length+' / '+N}};
+const slide=(way)=>({name:way?'다 · 쓱쓱 위아래로':'나 · 박자 맞춰 누르기',
+ hint:way?'누른 채 위아래로 쓱쓱. 내려갈 때 썰리고, 파는 누르는 동안 밀려 나옵니다':'파가 저절로 밀려 나옵니다. 점선에 닿을 때마다 화면을 누르세요',
+ init(){this.out=0;this.q=[];this.s=[];this.k=0;this.wait=way?0:.8},
+ tick(d){this.k=Math.max(0,this.k-d*7);if(this.wait>0){this.wait-=d;return}if(!way||P.on)this.out+=d*44;if(this.out>T*2.6)this.cut()},
+ cut(){if(this.out<2)return;const w=this.out;this.k=1;chop();const q=judge(w,T,235,140);this.q.push(q);this.s.push(pile(this.s.length,w,q));this.out=0;if(this.q.length>=N)finish(avg(this.q))},
+ down(){if(!way)this.cut()},
+ move(p,o){if(way&&o.y<200&&p.y>=200)this.cut()},
+ draw(){board();paDraw(30,230+this.out,this.s);line(230+T,165,230+T,235,'#fff',2,[5,5]);if(way){line(330,120,330,280,'#fff5',3);circ(330,P.on?clamp(P.y,120,280):120,9,'#fff');knife(230,P.on?clamp(P.y+18,130,220):150)}else knife(230,160+this.k*58)},
+ info(){return this.q.length+' / '+N}});
+
+/* ---------- 차슈 ---------- */
+const CN=7;
+function chaDraw(edge,done){rr(50,130,Math.max(0,edge-50),140,40,'#7a3b22');rr(58,138,Math.max(0,edge-66),124,34,'#8f4a2b');
+ c.fillStyle='#d98f6c';c.beginPath();c.ellipse(edge,200,13,68,0,0,7);c.fill();c.strokeStyle='#f6d9c0';c.lineWidth=4;c.beginPath();c.ellipse(edge,200,6,38,0,0,7);c.stroke();
+ done.forEach((q,i)=>{const x=60+i*46;circ(x,308,20,q>=85?'#d98f6c':'#a9684a');c.strokeStyle='#f6d9c0';c.lineWidth=3;c.beginPath();c.arc(x,308,11,0,5);c.stroke()})}
+const chaA={name:'가 · 선 따라 긋기',hint:'점선을 따라 끝까지 곧게 그으세요',
+ init(){this.e=340;this.q=[];this.tr=null},
+ down(p){this.tr=p.y<150?[p]:null},
+ move(p){if(!this.tr){if(p.y<150)this.tr=[p];return}this.tr.push(p);if(p.y>268)this.end()},
+ end(){const x=this.e-34,dev=avg(this.tr.map(p=>Math.abs(p.x-x)));this.tr=null;const q=clamp(100-Math.max(0,dev-4)*6,0,100);chop();q>=85?(pop('반듯해요!',x,110,GOOD),ding()):pop('삐뚤어요',x,110,q>55?MID:BAD);this.q.push(q);this.e-=34;if(this.q.length>=CN)finish(avg(this.q))},
+ up(){this.tr=null},
+ draw(){board();chaDraw(this.e,this.q);line(this.e-34,115,this.e-34,275,'#fff',3,[7,6]);if(this.tr){c.strokeStyle='#ffef9e';c.lineWidth=4;c.beginPath();this.tr.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.stroke()}if(P.on)knife(P.x,P.y)},
+ info(){return this.q.length+' / '+CN}};
+const chaB={name:'나 · 천천히 당기기',hint:'누른 채 아래로 당기세요. 오른쪽 바늘이 초록에 머무는 빠르기로',
+ init(){this.e=340;this.q=[];this.y=125;this.v=0;this.g=[];this.act=false},
+ down(){this.act=true;this.y=125;this.g=[]},
+ up(){if(this.act&&this.y>126)pop('끝까지 써세요',200,110,MID);this.act=false;this.y=125},
+ move(p,o){if(this.act)this.dy=(this.dy||0)+Math.max(0,p.y-o.y)},
+ tick(d){const v=(this.dy||0)/Math.max(d,.001);this.dy=0;this.v+=(v-this.v)*Math.min(1,d*9);if(!this.act)return;this.y+=v*d;if(this.y>140)this.g.push(this.v>70&&this.v<190?1:0);if(this.y>272){const q=clamp(avg(this.g)*115,0,100);chop();q>=85?(pop('결이 살았어요!',200,110,GOOD),ding()):pop(this.v>190?'찢어졌어요':'뭉개졌어요',200,110,q>55?MID:BAD);this.q.push(q);this.e-=34;this.act=false;this.y=125;if(this.q.length>=CN)finish(avg(this.q))}},
+ draw(){board();chaDraw(this.e,this.q);knife(this.e-34,this.y);rr(368,110,16,180,6,'#0008');const Y=v=>290-clamp(v,0,300)*.6;rr(368,Y(190),16,Y(70)-Y(190),3,'#4fc36a');rr(362,Y(this.v)-3,28,6,3,'#fff')},
+ info(){return this.q.length+' / '+CN}};
+
+/* ---------- 달걀 ---------- */
+function egg(x,y,s,f){c.fillStyle=f;c.beginPath();c.ellipse(x,y,s*.78,s,0,0,7);c.fill()}
+const EN=3;
+function eggs(n,dent){for(let i=0;i<EN;i++){egg(140+i*60,365,16,i<n?'#fffaf0':'#c98f62')}for(const d of dent)circ(d.x,d.y,6,'#d8cfc0')}
+const eggA={name:'가 · 문질러 까기',hint:'껍질을 살살 문질러 벗기세요. 너무 세게 문지르면 흰자가 파입니다',
+ init(){this.n=0;this.hurt=0;this.v=0;this.next()},
+ next(){this.dent=[];this.sh=[];for(let y=-95;y<=95;y+=27)for(let x=-75;x<=75;x+=27)if((x/82)**2+(y/105)**2<1)this.sh.push({x:200+x+Math.random()*6,y:200+y,r:19+Math.random()*4})},
+ move(p,o){const d=Math.hypot(p.x-o.x,p.y-o.y);this.mv=(this.mv||0)+d;const b=this.sh.length;this.sh=this.sh.filter(s=>Math.hypot(s.x-p.x,s.y-p.y)>20);if(this.sh.length<b)snd(1400+Math.random()*900,.04,'square',.05);if(!this.sh.length){this.n++;pop('매끈!',200,80,this.dent.length?MID:GOOD);ding();if(this.n>=EN)finish(clamp(100-this.hurt*6,0,100));else this.next()}},
+ tick(d){this.v+=((this.mv||0)/Math.max(d,.001)-this.v)*Math.min(1,d*8);this.mv=0;this.cool=(this.cool||0)-d;if(P.on&&this.v>900&&this.cool<0&&Math.hypot((P.x-200)/80,(P.y-200)/105)<1){this.cool=.35;this.hurt++;this.dent.push({x:P.x,y:P.y});pop('살살!',P.x,P.y-30,BAD);bad()}},
+ draw(){board();egg(200,200,112,'#fffaf0');egg(180,170,40,'#ffffff');for(const s of this.sh){circ(s.x,s.y,s.r,'#b57a4e');circ(s.x-2,s.y-3,s.r-4,'#c98f62')}eggs(this.n,this.dent)},
+ info(){return '깐 달걀 '+this.n+' / '+EN+' · 파인 곳 '+this.hurt}};
+const eggB={name:'나 · 두드리고 벗기기',hint:'톡톡 세 번 두드려 금을 내고, 조각을 바깥으로 밀어 벗기세요',
+ init(){this.n=0;this.hurt=0;this.next()},
+ next(){this.dent=[];this.cr=0;this.p=[0,1,2,3].map(i=>({a:i*Math.PI/2+Math.PI/4,off:0,on:true}))},
+ down(p){this.st=p;this.t0=now;if(this.cr<3&&Math.hypot((p.x-200)/90,(p.y-200)/115)<1){this.cr++;snd(700,.05,'square',.1);pop('톡',p.x,p.y-20,'#fff')}else this.g=this.p.find(q=>q.on&&Math.hypot(p.x-200-Math.cos(q.a)*45,p.y-200-Math.sin(q.a)*60)<55)},
+ move(p){if(!this.g)return;const g=this.g,dx=p.x-this.st.x,dy=p.y-this.st.y;g.off=Math.max(0,dx*Math.cos(g.a)+dy*Math.sin(g.a));const side=Math.abs(-dx*Math.sin(g.a)+dy*Math.cos(g.a));if(g.off>60){g.on=false;this.g=null;snd(1500,.08,'square',.06);if(side>38||now-this.t0<.09){this.hurt++;this.dent.push({x:200+Math.cos(g.a)*40,y:200+Math.sin(g.a)*50});pop('흰자가 뜯겼어요',200,90,BAD);bad()}else pop('쏙!',200+Math.cos(g.a)*90,200+Math.sin(g.a)*90,GOOD);if(this.p.every(q=>!q.on)){this.n++;ding();if(this.n>=EN)finish(clamp(100-this.hurt*8,0,100));else this.next()}}},
+ up(){if(this.g)this.g.off=0;this.g=null},
+ draw(){board();egg(200,200,112,'#fffaf0');for(const q of this.p)if(q.on){c.save();c.translate(Math.cos(q.a)*q.off,Math.sin(q.a)*q.off);c.beginPath();c.moveTo(200,200);c.ellipse(200,200,90,115,0,q.a-Math.PI/4,q.a+Math.PI/4);c.closePath();c.fillStyle='#c98f62';c.fill();if(this.cr>=3){c.strokeStyle='#7a4c2c';c.lineWidth=2;c.stroke();line(200+Math.cos(q.a)*45,200+Math.sin(q.a)*60,200+Math.cos(q.a)*75,200+Math.sin(q.a)*90,'#fff9',4)}c.restore()}if(this.cr<3)for(let i=0;i<this.cr;i++)line(160+i*30,150,175+i*30,210,'#7a4c2c',3);eggs(this.n,this.dent)},
+ info(){return '깐 달걀 '+this.n+' / '+EN+(this.cr<3?' · 두드리기 '+this.cr+' / 3':'')}};
+
+/* ---------- 육수 ---------- */
+function pot(col='#d9b27c'){circ(180,205,150,'#6d747a');circ(180,205,138,'#4b5157');circ(180,205,130,col)}
+const LEN=15;
+const brA={name:'가 · 거품 걷기',hint:'국자를 끌어 거품을 걷고, 가득 차면 오른쪽 그릇에 비우세요',
+ init(){this.f=[];this.t=0;this.sp=0;this.load=0;this.left=[];this.clean=0},
+ tick(d){this.t+=d;this.sp-=d;if(this.sp<0&&this.t<LEN-2){this.sp=.62;const a=Math.random()*6.28,r=Math.sqrt(Math.random())*100;this.f.push({x:180+Math.cos(a)*r,y:205+Math.sin(a)*r,r:9,t:0})}for(const b of this.f){b.t+=d;b.r=Math.min(24,9+b.t*3.2)}this.left.push(clamp(this.f.length-4,0,8));if(this.t>=LEN)finish(clamp(100-avg(this.left)*14-this.f.length*3,0,100))},
+ move(p){if(p.x>325&&this.load){this.load=0;snd(300,.15);pop('비움',350,170,'#fff')}if(this.load<5)this.f=this.f.filter(b=>{if(this.load<5&&Math.hypot(b.x-p.x,b.y-p.y)<b.r+12){this.load++;this.clean++;snd(600+this.load*90,.07);if(this.load===5)pop('가득 찼어요',p.x,p.y-35,MID);return false}return true})},
+ draw(){const m=clamp(this.f.length/12,0,1);pot('rgb('+(224-m*50)+','+(184-m*40)+','+(125-m*10)+')');for(const b of this.f){circ(b.x,b.y,b.r,'#f3e6cd');circ(b.x-b.r*.3,b.y-b.r*.3,b.r*.45,'#fffaf0')}circ(358,205,34,'#e9e2d5');circ(358,205,26,'#a89b86');const x=P.on?P.x:300,y=P.on?P.y:320;line(x,y,x+60,y+70,'#8f969b',9);circ(x,y,20,'#c4cbd0');circ(x,y,15,'#8f969b');for(let i=0;i<this.load;i++)circ(x-7+(i%3)*7,y-4+Math.floor(i/3)*8,5,'#fffaf0')},
+ info(){return '남은 시간 '+Math.ceil(LEN-this.t)+'초 · 걷은 거품 '+this.clean+' · 국자 '+this.load+' / 5'}};
+const brB={name:'나 · 불 조절',hint:'아래 손잡이를 좌우로 끌어 보글보글(초록)을 지키세요. 바람이 붑니다',
+ init(){this.t=0;this.h=.3;this.k=.45;this.w=0;this.wt=3;this.g=[]},
+ set(p){this.k=clamp((p.x-60)/280,0,1)},down(p){this.set(p)},move(p){this.set(p)},
+ tick(d){this.t+=d;this.wt-=d;if(this.wt<0){this.wt=2.2+Math.random()*1.5;this.w=(Math.random()<.5?-1:1)*(.18+Math.random()*.17);pop(this.w<0?'바람! 불이 약해져요':'불이 세져요',200,90,'#fff');snd(250,.3,'sine',.08)}this.h+=(clamp(this.k+this.w,0,1.1)-this.h)*d*1.3;if(this.t>1.5)this.g.push(this.h>.45&&this.h<.68?1:0);if(this.t>=LEN)finish(clamp(avg(this.g)*118,0,100))},
+ draw(){pot(this.h>.68?'#c99a63':'#d9b27c');const n=Math.floor(this.h*34);for(let i=0;i<n;i++){const a=i*2.4,r=(i*37%115),z=(this.t*3+i*.37)%1;circ(180+Math.cos(a)*r,205+Math.sin(a)*r,(4+this.h*9)*z,'#f7e4bf99')}rr(355,75,20,260,8,'#0008');rr(355,335-260*.68,20,260*.23,3,'#4fc36a');rr(348,335-260*clamp(this.h,0,1)-3,34,6,3,'#fff');rr(60,362,280,10,5,'#0008');circ(60+280*this.k,367,20,'#e8591c');circ(60+280*this.k,367,8,'#ffd23c')},
+ info(){return '남은 시간 '+Math.ceil(LEN-this.t)+'초'}};
+
+const foods=[['파',[paA,slide(0),slide(1)]],['차슈',[chaA,chaB]],['달걀',[eggA,eggB]],['육수',[brA,brB]]];
+let fi=0,wi=0,g,P={x:200,y:100,on:false},now=0,t0=0,over=false,best={};
+const q=new URLSearchParams(location.search);fi=clamp(+q.get('food')||0,0,3);wi=clamp(+q.get('way')||0,0,foods[fi][1].length-1);
+function start(){g=foods[fi][1][wi];over=false;pops=[];P.on=false;t0=0;g.init();$('#hint').textContent=g.hint;$('#end').className='';nav()}
+function nav(){const mk=(el,list,cur,f)=>{el.replaceChildren(...list.map((s,i)=>{const b=document.createElement('button');b.textContent=s;b.className=i===cur?'on':'';b.onclick=()=>f(i);return b}))};
+ mk($('#foods'),foods.map(f=>f[0]),fi,i=>{fi=i;wi=0;start()});mk($('#ways'),foods[fi][1].map(w=>w.name+(best[w.name+fi]!=null?' ('+best[w.name+fi]+')':'')),wi,i=>{wi=i;start()})}
+function finish(s){if(over)return;over=true;s=Math.round(s);best[g.name+fi]=Math.max(s,best[g.name+fi]??0);const sec=(now-t0).toFixed(1);setTimeout(()=>{$('#end b').textContent='솜씨 '+s+'점 · '+(s>=90?'흠잡을 데 없어요':s>=70?'괜찮아요':'아쉬워요');$('#end span').textContent='걸린 시간 '+sec+'초';$('#end').className='show';nav()},700);window.last={s,sec}}
+$('#again').onclick=start;
+let S=1,ox=0,oy=0;function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;S=Math.min(r.width/400,(r.height-20)/410);ox=(r.width-400*S)/2;oy=(r.height-400*S)/2}
+addEventListener('resize',size);
+const pt=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-ox)/S,y:(e.clientY-r.top-oy)/S}};
+let pid=null;
+cv.onpointerdown=e=>{if(pid!==null)return;pid=e.pointerId;cv.setPointerCapture(pid);const p=pt(e);if(!t0)t0=now;Object.assign(P,p,{on:true});if(!over)g.down?.(p)};
+cv.onpointermove=e=>{if(e.pointerId!==pid)return;const p=pt(e),o={x:P.x,y:P.y};Object.assign(P,p);if(!over)g.move?.(p,o)};
+cv.onpointerup=cv.onpointercancel=e=>{if(e.pointerId!==pid)return;pid=null;P.on=false;if(!over)g.up?.(pt(e))};
+let lt=0;function loop(ms){const d=Math.min(.05,(ms-lt)/1000);lt=ms;now+=d;if(!t0)t0=now;if(!over)g.tick?.(d);const D=devicePixelRatio||1;c.setTransform(D,0,0,D,0,0);c.clearRect(0,0,cv.width,cv.height);c.translate(ox,oy);c.scale(S,S);g.draw();
+ pops=pops.filter(p=>(p.t+=d)<1);c.textAlign='center';for(const p of pops){c.globalAlpha=1-p.t**3;c.font='900 20px sans-serif';c.lineWidth=4;c.strokeStyle='#000a';c.strokeText(p.s,p.x,p.y-p.t*28);c.fillStyle=p.col;c.fillText(p.s,p.x,p.y-p.t*28);c.globalAlpha=1}
+ $('#info').textContent=g.info();requestAnimationFrame(loop)}
+start();size();requestAnimationFrame(loop);
+</script></body></html>
