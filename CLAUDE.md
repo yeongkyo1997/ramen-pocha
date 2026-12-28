@@ -13,11 +13,12 @@ bun install
 bun run dev                        # 개발 서버
 bun run check                      # 타입 검사, 린트, 테스트, 빌드 전부
 bun run format                     # Biome 자동 수정
+bun run model                      # CAD 원본에서 포차 모델(GLB)을 다시 만들기, 몇 분 걸림
 bun test tests/game.test.ts        # 테스트 파일 하나
 bun test -t "다음 날"              # 이름으로 테스트 고르기
 ```
 
-`vite build`는 타입을 검사하지 않는다. `bun run typecheck`는 tsconfig 세 개(전체, `src/sim`, `tests`)를 차례로 검사한다.
+`vite build`는 타입을 검사하지 않는다. `bun run typecheck`는 tsconfig 네 개(전체, `src/sim`, `tests`, `tools`)를 차례로 검사한다.
 
 ## 구조
 
@@ -30,6 +31,16 @@ bun test -t "다음 날"              # 이름으로 테스트 고르기
 `Phase`(`prep` → `service` → `closing` → 다음 날 `prep`)가 하루의 뼈대다. `stage`와 `ui`는 `Record<Phase, ...>` 표로 단계별 모습을 정하므로, 단계를 추가하면 빠진 곳을 컴파일러가 알려준다.
 
 지금은 상태가 바뀌거나 창 크기가 변할 때만 화면을 그린다. 애니메이션을 처음 넣을 때 프레임 루프를 `src/stage`에 추가한다.
+
+## 포차 모델
+
+`src/stage/pocha.glb`는 생성물이다. 직접 고치지 않고 `bun run model`로 다시 만든다. 원본은 claude.ai의 3D Builds 아티팩트 "라멘 포차"이고, 거기서 `--built`로 내보낸 JSON을 gzip으로 묶은 것이 `models/pocha.built.json.gz`다.
+
+`tools/model`이 변환한다. 삼각형을 줄이고, 밖에서 안 보이는 면을 지우고, 주변 음영을 꼭짓점 색에 굽는다. 텍스처는 없다.
+
+- 게임에서 따로 움직이거나 누를 물건은 `tools/model/recipe.ts`에서 노드로 나눈다. 규칙에 없는 몸체는 모두 `cart` 하나로 합쳐진다. 노드를 바꾸면 `tests/pocha-model.test.ts`의 목록도 바꾼다.
+- 원본은 mm에 Z가 위쪽이고 정면이 -Y다. GLB는 m에 Y가 위쪽이고 정면이 +Z다.
+- 초롱 종이는 조명을 받지 않는 재질이다. 밝기는 `Pocha.setGlow`로 정한다.
 
 ## 콘텐츠를 추가할 때의 규칙
 
