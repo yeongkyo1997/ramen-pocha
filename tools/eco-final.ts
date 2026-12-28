@@ -1,0 +1,3 @@
+import {many,P} from './economy-prototype.ts';
+const c=JSON.parse(await Bun.stdin.text())[0]; for(const [k,v] of Object.entries(c.p??{})) (P as any)[k]=v; const r=(x:number)=>Math.round(x*100)/100,K=(x:number)=>Math.round(x/1000)+'k';
+for(const s of [.2,.25,.3,.5,.8]){const m=many({skill:s,buy:'balanced',prepare:s>=.5},800,900001),n=many({skill:s,buy:'never',prepare:s>=.5},400,900001); console.log(c.name,s,'갚음',r(m.clear),'가게',r(m.shop),'갚은비율',r(m.paid),'산 것',r(m.items),'남은 돈',K(m.money),K(m.p10),K(m.p90),'안사기',K(n.money),'최고/좋음/아쉬움/떠남/놓침',[m.best,m.good,m.poor,m.left,m.missed].map(r).join('/'),'제때',m.ot.map(r).join('/'),'정산후 돈',[0,2,3,4,6,7,8,10,11].map(d=>'d'+(d+1)+' '+K(m.rs.reduce((a,x)=>a+x.log[d]!.money,0)/800)).join(' '))}
