@@ -14,7 +14,7 @@ const frame = $('#frame'),
 const q = new URLSearchParams(location.search);
 const real = matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('real', real);
-const NAMES = { A: '초롱이 는다', B: '간판과 깃발이 선다', C: '앞마당이 찬다' };
+const NAMES = { D: '고른 안',  A: '초롱이 는다', B: '간판과 깃발이 선다', C: '앞마당이 찬다' };
 const PLANS = { 1: '빈 곳에 놓기', 2: '개수대를 바꾸기', 3: '처음부터 비워 둔 자리' };
 const TIERS = { 0: '처음', 1: '4일째 갚음', 2: '8일째 갚음' };
 const ITEMS = { pork: '돼지뼈 솥', basket: '건지개', pot: '큰 솥', rack: '면 받침대', board: '큰 도마', fridge: '냉장고', heater: '난로' };
@@ -27,9 +27,9 @@ const PLACES = {
   shop: '엔딩: 작은 가게',
 };
 const S = {
-  variant: 'A',
+  variant: 'D',
   tier: '1',
-  plan: '1',
+  plan: '2',
   own: '',
   marks: 'off',
   view: 'front',
@@ -1187,6 +1187,25 @@ const rope = (x0, x1, y, z, sag = 0.08) => {
 };
 // 돌려주는 목록의 순서대로 켜진다. [갚은 횟수, 물건, 바닥에 놓이는가]
 const DECOR = {
+  // 고른 안: B를 가로 화면에 맞춰 낮추고 8일째에 모서리 초롱을 더했다.
+  D() {
+    const out = [], roof = joint(0, 2.2, 0.46, box(1.4, 0.3, 0.06, 0x4a2a18, 0, 0, 0), box(0.04, 0.3, 0.04, 0x4a2a18, -0.5, -0.05, -0.06), box(0.04, 0.3, 0.04, 0x4a2a18, 0.5, -0.05, -0.06));
+    const face = board('라멘 포차', '#ffe9b8', '#b3261e', 1.32, 0.23);
+    face.position.set(0, 0, 0.036);
+    roof.add(face);
+    out.push([1, roof], [1, lantern(-0.86, 2.2, 0.46, 0.5, 0)], [1, lantern(0.86, 2.2, 0.46, 0.5, 1)], [1, lampAt(0, 2.3, 1.1, 1.4, 0xffd08a)]);
+    const f = board('어서오세요', '#c8301e', '#fff3df', 0.25, 1.1, true);
+    f.position.set(-0.14, 1.22, 0);
+    out.push([2, joint(-1.17, 0, 0.8, cyl(0.014, 0.018, 1.86, 0xe8dcc8, 0, 0.93, 0, 7), box(0.28, 0.018, 0.018, 0xe8dcc8, -0.13, 1.79, 0), cyl(0.12, 0.14, 0.09, 0x4a4a50, 0, 0.045, 0), f)]);
+    for (let i = 0; i < 13; i++) {
+      const g = new THREE.Group();
+      g.add(glowing(new THREE.IcosahedronGeometry(0.028, 1), 0xffe2a0, -0.7 + i * 0.1167, 2.38, 0.48), glowing(new THREE.IcosahedronGeometry(0.028, 1), 0xffe2a0, -0.96 + i * 0.16, 1.78 - 0.03 * (i % 2), 0.88));
+      out.push([2, g, false, 0.35]);
+    }
+    for (const s of [-1, 1]) out.push([2, lantern(s * 0.99, 1.06, 0.57, 0.6, s < 0 ? 0 : 1)]);
+    out.push([2, lampAt(0, 1.6, 1.2, 1.8, 0xffd08a)]);
+    return out;
+  },
   A() {
     const out = [];
     for (let i = 0; i < 5; i++) out.push([1, lantern(-0.64 + i * 0.32, 1.7, 0.88, 0.45, i)]);
@@ -1251,10 +1270,10 @@ function dress() {
   const hit = (name, o) => targets.push([name, o]);
   // 장식
   let order = 0;
-  for (const [need, o, floor] of DECOR[S.variant]())
+  for (const [need, o, floor, step = 1] of DECOR[S.variant]())
     if (need <= tier && (front || floor)) {
       add(o);
-      if (need === tier) sprouts.push([o, o.scale.clone(), order++, o.intensity]);
+      if (need === tier) sprouts.push([o, o.scale.clone(), (order += step), o.intensity]);
     }
   // 제자리로
   for (const n in HOME) { move(n); node(n).scale.copy(HOME[n].s); node(n).visible = true; }
@@ -1340,7 +1359,7 @@ function dress() {
       return o;
     };
     let f;
-    if (P === '1') { node('stool_d').visible = false; f = g(0.4, 0.95, 0.4); f.position.set(1.18, 0, 0.1); }
+    if (P === '1' || S.variant === 'D') { node('stool_d').visible = false; f = g(0.4, 0.95, 0.4); f.position.set(1.18, 0, 0.1); }
     else if (P === '2') { f = joint(1.0, 0.75, 0.2, box(0.19, 0.2, 0.32, 0x3d8ab0, 0, 0.1, 0), box(0.2, 0.05, 0.33, 0xf4f4f0, 0, 0.225, 0)); }
     else { node('stool_e').visible = false; f = g(0.4, 0.95, 0.4); f.position.set(-1.2, 0, -0.42); }
     add(f);
@@ -1348,7 +1367,11 @@ function dress() {
   // 난로
   if (own.has('heater')) {
     const hot = (geo, x, y, z) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff6a1c })); m.position.set(x, y, z); return m; };
-    if (P === '2') {
+    if (S.variant === 'D') {
+      add(joint(0.88, 0, 0.84, cyl(0.13, 0.14, 0.07, 0x3a3a40, 0, 0.035, 0, 14), cyl(0.1, 0.1, 0.36, 0xc8402c, 0, 0.23, 0, 14), hot(new THREE.CylinderGeometry(0.105, 0.105, 0.15, 14), 0, 0.33, 0), cyl(0.125, 0.11, 0.035, 0x3a3a40, 0, 0.43, 0, 14)));
+      add(lampAt(0.7, 0.55, 1.05, 1.5, 0xff5a1c));
+      add(lampAt(-0.3, 0.7, 1.15, 1.3, 0xff5a1c));
+    } else if (P === '2') {
       for (const x of [-0.42, 0.42]) add(joint(x, 1.66, 0.6, box(0.5, 0.05, 0.12, 0x55555c, 0, 0.03, 0), hot(new THREE.BoxGeometry(0.46, 0.025, 0.07), 0, -0.005, 0))).visible = front;
       add(lampAt(0, 1.5, 0.95, 2.4, 0xff5a1c));
     } else {
@@ -1659,7 +1682,7 @@ const save = () => {
   history.replaceState(null, '', '?' + q);
 };
 function flip(n) {
-  S.variant = 'ABC'[('ABC'.indexOf(S.variant) + n + 3) % 3];
+  S.variant = 'DABC'[('DABC'.indexOf(S.variant) + n + 4) % 4];
   save();
   build();
 }
