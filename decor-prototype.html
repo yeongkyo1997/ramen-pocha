@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover" />
+    <title>[시제품] 늘어나는 장식과 업그레이드의 모습</title>
+    <style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100dvh; overflow: hidden; background: #2b2d33; color: #fff3df; font-family: "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; user-select: none; -webkit-user-select: none; }
+#frame { position: absolute; inset: 0 0 232px; margin: auto; overflow: hidden; background: #12141f; }
+#frame.phone { border-radius: 14px; box-shadow: 0 0 0 6px #0b0b0d; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#marks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ticket { position: absolute; transform: translate(-50%, 0); background: #fff3df; color: #2b1810; border-radius: 6px; padding: 4px 6px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ticket i { display: block; height: 5px; margin-top: 3px; border-radius: 3px; background: linear-gradient(90deg, #3c9a4a 70%, #0003 70%); }
+#bar { position: fixed; left: 0; right: 0; bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+#bar button { border: 0; background: #eee; color: #111; border-radius: 16px; height: 36px; min-width: 38px; padding: 0 10px; font: inherit; }
+#bar button.on { background: #e8591c; color: #fff; }
+#bar span { background: #fff; color: #111; padding: 9px 12px; border-radius: 16px; }
+#bar em { font-style: normal; opacity: .75; }
+#bar hr { flex-basis: 100%; height: 0; margin: 0; border: 0; }
+.hit { position: absolute; border: 2px dashed #7fe0ff; border-radius: 8px; font-size: 9px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.hit.tight { border-color: #ff5a5a; }
+.tap { position: absolute; transform: translateX(-50%); background: #111c; padding: 4px 8px; border-radius: 8px; font-size: 13px; font-weight: 700; }
+body.real .pc { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="frame"><canvas></canvas><div id="marks"></div></div>
+    <div id="bar"></div>
+    <script type="module" src="/src/stage/decor.prototype.js"></script>
+  </body>
+</html>
