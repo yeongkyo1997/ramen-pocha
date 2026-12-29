@@ -1096,6 +1096,10 @@ function seatGuests() {
     }
     o.root.position.set(x, S.place === 'shop' || i > 2 ? 0.62 : 0.5, z);
     if (S.place === 'shop') o.root.position.y = 0.05;
+    if (S.place === 'shop' && S.variant === 'C') {
+      o.root.position.x += 0.5;
+      o.root.position.z -= 2.0;
+    }
     o.seed = i * 1.7;
     scene.add(o.root);
     guests.push(o);
@@ -1163,6 +1167,13 @@ function build() {
   for (const n of lanterns) n.visible = S.place === 'pocha' && front;
   for (const m of lanternMirror) m.visible = S.place === 'pocha';
   shop.visible = S.place === 'shop';
+  // C에서는 포차 바로 뒤의 셔터 내린 가게가 내 가게로 열린다.
+  shop.position.set(
+    S.variant === 'C' ? 0.55 : 0,
+    0,
+    S.variant === 'C' ? -2.2 : 0,
+  );
+  shop.scale.setScalar(S.variant === 'C' ? 0.92 : 1);
   cut.constant = front ? 99 : 1.12;
   paintGround();
   seatGuests();
