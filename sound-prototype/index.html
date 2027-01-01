@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>[시제품] 소리와 음악</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1a1714;color:#fff3df;font:15px/1.5 "Apple SD Gothic Neo","Noto Sans KR",sans-serif;padding:14px 14px 40px;max-width:820px;margin:auto;user-select:none;-webkit-user-select:none}
+h1{font-size:19px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px;color:#ffb02e}p{margin:4px 0;opacity:.8;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:7px 0}.row>b{width:84px;font-size:13px;flex:none}
+button{min-height:44px;border:0;border-radius:9px;padding:0 14px;background:#3a322b;color:#fff3df;font:700 14px inherit;font-family:inherit;touch-action:none}
+button.on{background:#e8591c;color:#fff}button:active{filter:brightness(1.35)}button:disabled{opacity:.35}
+.g{position:relative;height:16px;border-radius:8px;background:#000;overflow:hidden;flex:1;min-width:140px}.g i{position:absolute;inset:0 auto 0 0;background:#ffb02e;width:0}.g s{position:absolute;top:0;bottom:0;background:#7dff9b88}
+#say{height:34px;font-size:20px;font-weight:800;text-align:center}#say.good{color:#7dff9b}#say.bad{color:#ff7a6b}
+.card{background:#26201b;border-radius:12px;padding:10px 12px;margin:8px 0}
+#start{position:fixed;inset:0;background:#1a1714f2;display:flex;align-items:center;justify-content:center;z-index:9}#start button{font-size:19px;padding:0 34px;min-height:64px;background:#e8591c}
+#state{font-size:12px;opacity:.65}
+</style></head><body>
+<div id="start"><button>눌러서 소리 켜기</button></div>
+<h1>[시제품] 소리와 음악</h1>
+<p>위에서 바꿔 가며 아래를 직접 눌러 들어 보세요. 음악은 30초 맛보기를 반복합니다.</p>
+<div class="card" id="sw"></div>
+<div id="state"></div>
+<div id="say"></div>
+<div class="card"><h2 style="margin-top:0">밤: 한 그릇 만들기</h2>
+<div class="row"><button id="noodle">면 넣기</button><div class="g"><s style="left:66%;width:20%"></s><i id="gn"></i></div></div>
+<div class="row"><button id="shake" disabled>누르고 있다가 떼기: 물 털기</button><div class="g"><s style="left:45%;width:30%"></s><i id="gs"></i></div></div>
+<div class="row"><button id="pour">누르고 있다가 떼기: 육수 붓기</button><div class="g"><s style="left:70%;width:14%"></s><i id="gp"></i></div></div>
+<div class="row"><button data-p="topping-pa">파</button><button data-p="topping-egg">달걀</button><button data-p="topping-chashu">차슈</button><button id="serve">손님에게 내기</button><button id="dump">그릇 비우기</button></div>
+</div>
+<div class="card"><h2 style="margin-top:0">낮: 손질</h2>
+<div class="row"><b>파 썰기</b><button data-j="chop,1">고르게</button><button data-j="chop,0">삐뚤게</button><button id="chop5">다섯 번 이어서</button></div>
+<div class="row"><b>차슈 썰기</b><button data-j="slice,1">곧게</button><button data-j="slice,0">삐뚤게</button></div>
+<div class="row"><b>달걀 까기</b><button data-p="egg-tap">두드리기</button><button data-j="egg,1">껍질 밀기</button><button data-j="egg,0">흰자 뜯김</button></div>
+<div class="row"><b>육수</b><button data-p="bones">뼈 넣기</button></div></div>
+<div class="card"><h2 style="margin-top:0">손님, 돈, 화면</h2>
+<div class="row"><b>손님</b><button data-p="seat">앉음</button><button data-p="drum-table">들썩임</button><button data-p="slurp">최고 등급 반응</button><button data-p="huff">화나서 떠남</button></div>
+<div class="row"><b>돈</b><button data-p="coin">돈 받기</button><button id="tip">돈 받기 + 빠른 팁</button><button data-p="stamp">몫 갚기</button></div>
+<div class="row"><b>화면</b><button data-p="tap">버튼</button><button data-p="page">장부 넘기기</button></div>
+<div class="row"><b>엔딩</b><button data-p="lantern-on">초롱 켜짐</button><button data-p="lantern-off">초롱 꺼짐</button><button data-p="shutter">셔터 열림</button></div></div>
+<script src="sound.js"></script></body></html>
