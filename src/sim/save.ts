@@ -146,13 +146,13 @@ const request: Schema<Request> = nullable(
 );
 const guestType = words({ normal: true, hurry: true, gourmet: true });
 const visitor: Schema<Visitor> = object({
-  id: number,
+  arrivalIndex: number,
   type: guestType,
   request,
   pick: number,
 });
 const guest: Schema<Guest> = object({
-  id: number,
+  arrivalIndex: number,
   type: guestType,
   request,
   menu,

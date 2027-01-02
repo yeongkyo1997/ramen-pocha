@@ -697,10 +697,10 @@ function drawArrivals(campaign: Campaign, rng: number): [Arrival[], number] {
     }
     return end - 1;
   });
-  const arrivals = times.map((at, id) => {
+  const arrivals = times.map((at, arrivalIndex) => {
     const [guest, next] = drawGuest(campaign, state);
     state = next;
-    return { at, guest: { id, ...guest } };
+    return { at, guest: { arrivalIndex, ...guest } };
   });
   return [arrivals, state];
 }

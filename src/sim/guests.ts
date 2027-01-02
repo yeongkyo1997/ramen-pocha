@@ -26,15 +26,14 @@ export type Request =
   | null;
 
 export type Visitor = {
-  /** 그날 밤에 온 순서 */
-  readonly id: number;
+  readonly arrivalIndex: number;
   readonly type: GuestType;
   readonly request: Request;
   readonly pick: number;
 };
 
 export type Guest = {
-  readonly id: number;
+  readonly arrivalIndex: number;
   readonly type: GuestType;
   readonly request: Request;
   readonly menu: MenuId;
@@ -59,12 +58,12 @@ export function chooseMenu(
 }
 
 export function seatedGuest(
-  { id, type, request }: Visitor,
+  { arrivalIndex, type, request }: Visitor,
   menu: MenuId,
 ): Guest {
   const refused =
     request?.kind === 'without' && MENUS[menu].without !== request.topping;
-  return { id, type, request: refused ? null : request, menu };
+  return { arrivalIndex, type, request: refused ? null : request, menu };
 }
 
 /** 요청까지 반영해 그릇에 올려야 할 토핑 */
@@ -142,7 +141,7 @@ export function drawGuest(
     readonly menus: readonly MenuId[];
   },
   rng: number,
-): [Omit<Visitor, 'id'>, number] {
+): [Omit<Visitor, 'arrivalIndex'>, number] {
   const [type, next] = nextRandom(rng);
   const [request, last] = nextRandom(next);
   const [pick, after] = menus.length > 1 ? nextRandom(last) : [0, last];

@@ -310,7 +310,6 @@ export function createGameHud(
         const point = placement.shouts[index];
         node.hidden = !point;
         if (!point) return;
-        // 걸어 나가는 손님을 따라가도 말이 화면 밖으로 잘리지 않게 한다
         const half = node.offsetWidth / 2;
         const x = Math.min(Math.max(point.x, half), root.clientWidth - half);
         node.style.translate = `${x}px ${point.y}px`;
