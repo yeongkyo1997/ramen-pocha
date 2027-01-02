@@ -8,6 +8,7 @@ export type Body = {
   readonly origin: readonly [number, number, number];
   readonly positions: Float32Array;
   readonly indices: Uint32Array;
+  readonly features: readonly string[];
 };
 
 function field(value: unknown, key: string): unknown {
@@ -25,6 +26,25 @@ function text(value: unknown, key: string): string {
 
 function bytes(value: unknown, key: string): ArrayBuffer {
   return new Uint8Array(Buffer.from(text(value, key), 'base64')).buffer;
+}
+
+/** 몸체의 면 목록(특징 이름)과 형상의 면 목록(삼각형 범위)은 같은 순서다. */
+function featuresOf(
+  named: unknown,
+  ranges: unknown,
+  indices: Uint32Array,
+): string[] {
+  if (!Array.isArray(named) || !Array.isArray(ranges))
+    throw new Error('faces는 목록이어야 합니다.');
+  const features = new Array<string>(indices.length / 3).fill('');
+  ranges.forEach((range: unknown, i) => {
+    const first = Number(field(range, 'first'));
+    const count = Number(field(range, 'count'));
+    const names = field(named[i], 'features');
+    const name = Array.isArray(names) ? String(names[0] ?? '') : '';
+    features.fill(name, first, first + count);
+  });
+  return features;
 }
 
 export async function readBodies(path: string): Promise<Body[]> {
@@ -50,12 +70,18 @@ export async function readBodies(path: string): Promise<Body[]> {
       for (let k = 0; k < 3; k++)
         positions[i + k] = m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k];
     }
+    const indices = new Uint32Array(bytes(shape, 'indices'));
     return {
+      features: featuresOf(
+        field(body, 'faces'),
+        field(shape, 'faces'),
+        indices,
+      ),
       name: text(body, 'id').replace(/^.*#/, ''),
       color: text(body, 'color'),
       origin: [m[12], m[13], m[14]],
       positions,
-      indices: new Uint32Array(bytes(shape, 'indices')),
+      indices,
     };
   });
 }

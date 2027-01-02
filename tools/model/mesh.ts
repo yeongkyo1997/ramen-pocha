@@ -1,4 +1,5 @@
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { Quaternion, ShapeUtils, Vector2, Vector3 } from 'three';
 
 export type Mesh = {
   readonly positions: Float32Array;
@@ -41,6 +42,66 @@ export function weld(mesh: Mesh): Mesh {
     positions: new Float32Array(positions),
     indices: new Uint32Array(indices),
   };
+}
+
+export function cap(mesh: Mesh): Mesh {
+  const edges = new Set<string>();
+  const corners = (t: number) => [0, 1, 2].map((k) => mesh.indices[t + k] ?? 0);
+  const open: [number, number][] = [];
+  for (let t = 0; t < mesh.indices.length; t += 3) {
+    const face = corners(t);
+    face.forEach((a, k) => {
+      edges.add(`${a},${face[(k + 1) % 3]}`);
+    });
+  }
+  for (let t = 0; t < mesh.indices.length; t += 3)
+    corners(t).forEach((a, k, face) => {
+      const b = face[(k + 1) % 3] ?? 0;
+      if (!edges.has(`${b},${a}`)) open.push([b, a]);
+    });
+  const next = new Map<number, number[]>();
+  for (const [from, to] of open)
+    next.set(from, [...(next.get(from) ?? []), to]);
+
+  const indices: number[] = [];
+  for (const [start] of open) {
+    const loop: number[] = [];
+    for (let v = next.get(start)?.pop(); v !== undefined; ) {
+      loop.push(v);
+      if (v === start) break;
+      v = next.get(v)?.pop();
+    }
+    if (loop.length < 3) continue;
+    const points = loop.map((i) => new Vector3(...at(mesh.positions, i)));
+    const normal = points.reduce((sum, p, i) => {
+      const q = points[(i + 1) % points.length] ?? p;
+      return sum.add(
+        new Vector3(
+          (p.y - q.y) * (p.z + q.z),
+          (p.z - q.z) * (p.x + q.x),
+          (p.x - q.x) * (p.y + q.y),
+        ),
+      );
+    }, new Vector3());
+    normal.normalize();
+    const flat = new Quaternion().setFromUnitVectors(
+      normal,
+      new Vector3(0, 0, 1),
+    );
+    const outline = points.map((p) => {
+      const q = p.clone().applyQuaternion(flat);
+      return new Vector2(q.x, q.y);
+    });
+    for (const face of ShapeUtils.triangulateShape(outline, [])) {
+      const [a = 0, b = 0, c = 0] = face;
+      const [p, q, r] = [a, b, c].map((i) => outline[i] ?? new Vector2());
+      if (!p || !q || !r) continue;
+      const turn = q.clone().sub(p).cross(r.clone().sub(p));
+      const ids = [a, b, c].map((i) => loop[i] ?? 0);
+      indices.push(...(turn < 0 ? ids.reverse() : ids));
+    }
+  }
+  return { positions: mesh.positions, indices: new Uint32Array(indices) };
 }
 
 export async function simplify(mesh: Mesh, error: number): Promise<Mesh> {
