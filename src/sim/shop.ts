@@ -1,5 +1,6 @@
 import { stageGuests } from './reputation';
 import {
+  BIG_BOARD_BUNDLES,
   BROTHS,
   MENU_IDS,
   MENUS,
@@ -25,6 +26,12 @@ export const brothsOf = (owned: readonly ShopId[]) =>
   BROTHS.filter((broth) =>
     ownedMenus(owned).some((menu) => MENUS[menu].broth === broth),
   );
+
+/** 산 업그레이드가 바꾸는 숫자. */
+export const gearOf = (owned: readonly ShopId[]) => ({
+  cutBundles: owned.includes('bigBoard') ? BIG_BOARD_BUNDLES : 1,
+});
+export type Gear = ReturnType<typeof gearOf>;
 
 export const costOf = (items: readonly ShopId[]) =>
   items.reduce((sum, item) => sum + SHOP[item].price, 0);

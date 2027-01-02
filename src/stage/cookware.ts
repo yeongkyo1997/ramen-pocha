@@ -8,6 +8,7 @@ import {
   TOPPINGS,
   type Topping,
 } from '../sim/rules';
+import type { Gear } from '../sim/shop';
 
 type Point = readonly [x: number, y: number, z: number];
 export type Box = readonly [min: Point, max: Point];
@@ -16,6 +17,8 @@ const BOWL_X = [0.24, -0.08, -0.4] as const;
 const BOWL_Y = [0.754, 0.776, 0.754] as const;
 const BOWL_Z = -0.51;
 const LIFT = 0.09;
+/** 큰 도마는 양옆 그릇 밑에도 깔려 셋의 높이가 같다. */
+const ON_BIG_BOARD = BOWL_Y[1];
 const TOPPING_SPOTS: Readonly<
   Record<Topping, readonly (readonly [number, number])[]>
 > = {
@@ -327,7 +330,7 @@ export function createCookware(pocha: THREE.Object3D) {
       }),
     }));
     root.add(group);
-    return { noodle, broth, toppings };
+    return { group, noodle, broth, toppings };
   });
 
   const ring = new THREE.Mesh(
@@ -347,11 +350,16 @@ export function createCookware(pocha: THREE.Object3D) {
   }));
 
   let night: Night | undefined;
+  let bowlY: readonly number[] = BOWL_Y;
 
   return {
     root,
-    show(next: Night | undefined) {
+    show(next: Night | undefined, gear: Gear) {
       night = next;
+      bowlY =
+        gear.cutBundles > 1 ? BOWL_Y.map(() => ON_BIG_BOARD) : [...BOWL_Y];
+      for (const [seat, { group }] of bowls.entries())
+        group.position.y = bowlY[seat] ?? 0;
     },
     applyAfterView() {
       root.visible = Boolean(night);
@@ -387,7 +395,11 @@ export function createCookware(pocha: THREE.Object3D) {
       const { selected } = kitchen;
       ring.visible = selected !== null;
       if (selected !== null)
-        ring.position.set(BOWL_X[selected], BOWL_Y[selected] + 0.008, BOWL_Z);
+        ring.position.set(
+          BOWL_X[selected],
+          (bowlY[selected] ?? 0) + 0.008,
+          BOWL_Z,
+        );
     },
   };
 }
