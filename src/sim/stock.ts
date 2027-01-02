@@ -27,12 +27,6 @@ export const NO_ORDER: Order = { noodle: 0, negi: 0, egg: 0, bone: 0 };
 export const sellable = (stock: Stock) =>
   Math.min(...RECIPE.map(([item, amount]) => Math.floor(stock[item] / amount)));
 
-export const useBowl = (stock: Stock): Stock => {
-  const left = { ...stock };
-  for (const [item, amount] of RECIPE) left[item] -= amount;
-  return left;
-};
-
 export const orderCost = (order: Order) =>
   INGREDIENTS.reduce((sum, item) => sum + order[item] * BUNDLES[item].price, 0);
 
