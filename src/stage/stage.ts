@@ -17,7 +17,7 @@ import { createGuests } from './guests';
 import type { Pocha } from './pocha';
 import { createStreet, type StreetLook } from './street';
 import { createUpgrades } from './upgrades';
-import { createSky, WEATHERS, weatherOf } from './weather';
+import { createWeatherEffects, WEATHERS, weatherOf } from './weather';
 
 type Light = StreetLook & {
   readonly time: 'day' | 'night';
@@ -178,7 +178,7 @@ export function createStage(
   const sun = new THREE.DirectionalLight(0xffd0a0);
   sun.position.set(-3, 5, 4);
   const street = createStreet();
-  const sky = createSky();
+  const effects = createWeatherEffects();
   const guests = createGuests();
   const upgrades = createUpgrades(pocha.root);
   const cookware = createCookware(pocha.root, upgrades.third);
@@ -187,7 +187,7 @@ export function createStage(
   scene.add(ambient, sun, pocha.root, guests.root, cookware.root);
   scene.add(
     street.root,
-    sky.root,
+    effects.root,
     burners.root,
     upgrades.root,
     ...boiling.map(({ root }) => root),
@@ -255,7 +255,7 @@ export function createStage(
     camera.setViewOffset(openWidth, openHeight, 0, 0, width, height);
     street.applyAfterView(camera);
     const side: Street = blend > 0.5 ? 'kitchen' : 'front';
-    sky.applyAfterView(side, weatherMs);
+    effects.applyAfterView(side, weatherMs);
     const { hidden } = views[side];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
@@ -368,7 +368,7 @@ export function createStage(
         show(...boilingOf(state, broth), rise, weather.steam);
       running = state !== undefined && isRunning(state);
       if (!running) clock = undefined;
-      sky.show(weather, light.lamps);
+      effects.show(weather, light.lamps);
       falling =
         weather.falls !== null && !(state?.phase === 'service' && !running);
 

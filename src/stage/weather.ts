@@ -250,15 +250,14 @@ const TINTS: readonly (readonly [x: number, z: number, radius: number])[] = [
 
 // 조명을 더하지 않고 바닥에 얇은 빛 원판을 더해 물들인다.
 function createTints() {
-  const pieces = TINTS.map(([x, z, radius], i) => {
-    const disc = painted(
+  const pieces = TINTS.map(([x, z, radius], i) =>
+    painted(
       new THREE.PlaneGeometry(radius * 2, radius * 2)
         .rotateX(-Math.PI / 2)
         .translate(x, 0.004 + i * 0.0001, z),
       colorAt(i),
-    );
-    return disc;
-  });
+    ),
+  );
   return new THREE.Mesh(
     mergeGeometries(pieces),
     new THREE.MeshBasicMaterial({
@@ -272,7 +271,7 @@ function createTints() {
   );
 }
 
-export function createSky() {
+export function createWeatherEffects() {
   const precipitation = createPrecipitation();
   const root = new THREE.Group();
   const lanterns = createLanterns();
