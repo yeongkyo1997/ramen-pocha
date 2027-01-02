@@ -25,6 +25,7 @@ import { createClosing } from './closing';
 import { createCooking } from './cooking';
 import { createCuttingBoard } from './cutting';
 import { button, element, setText, tapButton, won } from './dom';
+import { createEnding } from './ending';
 import { createLedger, createNote } from './ledger';
 import { createOpenCheck, createPrepPanel } from './prep';
 
@@ -163,6 +164,7 @@ export function createHud(
   );
 
   const closing = createClosing(root, dispatch);
+  const ending = createEnding(root, dispatch);
   const prep = createPrepPanel(root, dispatch);
   const board = createCuttingBoard(root, dispatch);
   const note = createNote(root);
@@ -183,6 +185,9 @@ export function createHud(
     const time = timeOfDay(state);
     const money = time ? `${won(state.money)} · ${time}` : won(state.money);
     setText(status, `${state.day}일차 · ${PHASE_LABEL[state.phase]}\n${money}`);
+
+    status.hidden = state.phase === 'ending';
+    actions.hidden = state.phase === 'ending';
 
     const cutting = state.phase === 'prep' && Boolean(state.cutting);
     book.hidden = state.phase === 'closing' || cutting;
@@ -221,6 +226,7 @@ export function createHud(
     cooking.render(state);
 
     closing.render(state);
+    ending.render(state);
 
     const opening = cover.hidden && Boolean(night?.paused);
     cover.hidden = !night?.paused;

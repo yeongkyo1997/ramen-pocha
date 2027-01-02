@@ -383,10 +383,14 @@ body {
 }
 
 .money > :nth-child(5) {
-  animation-delay: 1.6s;
+  animation-delay: 1.4s;
 }
 
 .money > :nth-child(6) {
+  animation-delay: 1.6s;
+}
+
+.money > :nth-child(n + 7) {
   animation-delay: 1.75s;
 }
 
@@ -771,4 +775,53 @@ body {
   gap: 16px;
   background: #12141f;
   pointer-events: auto;
+}
+
+#hud .debt {
+  white-space: pre-line;
+}
+
+#hud button.ending-scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 20px 14%;
+  border-radius: 0;
+  background: transparent;
+  font-size: 22px;
+  text-shadow: 0 1px 6px #000;
+  word-break: keep-all;
+}
+
+.record {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 8px;
+  width: min(320px, calc(100% - 32px));
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: #12141ff2;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  translate: -50% -50%;
+}
+
+#hud .record .earned {
+  font-size: 28px;
+  text-align: center;
+}
+
+#hud .record .line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#hud .line[hidden],
+#hud button.ending-scene[hidden] {
+  display: none;
 }
