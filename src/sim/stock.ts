@@ -29,7 +29,6 @@ export const EMPTY_STOCK: Stock = {
 
 export const NO_ORDER: Order = { noodle: 0, negi: 0, egg: 0, bone: 0 };
 
-/** 오늘의 메뉴 가운데 가장 많이 낼 수 있는 메뉴의 그릇 수 */
 export const sellable = (stock: Stock, pot: Pot, menus: readonly MenuId[]) =>
   Math.max(
     ...menus.map((menu) =>
@@ -43,7 +42,6 @@ export const sellable = (stock: Stock, pot: Pot, menus: readonly MenuId[]) =>
     ),
   );
 
-/** 한 그릇에 드는 양. 오늘의 메뉴가 고르게 팔린다고 보고 평균을 낸다. */
 function perBowl(menus: readonly MenuId[]): Order {
   const average = (topping: 'negi' | 'egg') =>
     menus.reduce((sum, menu) => sum + MENUS[menu].toppings[topping], 0) /

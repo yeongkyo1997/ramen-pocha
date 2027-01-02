@@ -453,7 +453,6 @@ body {
   color: #ff8a7a;
 }
 
-/* 설명이 오른쪽 위의 "오늘을 처음부터" 아래에서 시작한다 */
 #hud .closing .coming {
   min-height: 44px;
   font-size: 22px;
@@ -511,7 +510,6 @@ body {
   gap: 4px;
 }
 
-/* 내일 장은 열 칸이 스크롤 없이 보이도록 위로 늘어난다 */
 @media (orientation: portrait) {
   .closing.shopping {
     height: auto;

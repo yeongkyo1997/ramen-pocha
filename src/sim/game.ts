@@ -169,11 +169,8 @@ export type Progress = {
   readonly pot: Pot;
   readonly quality: Quality;
   readonly best: Readonly<Record<Topping, number | null>>;
-  /** 산 레시피와 업그레이드 */
   readonly owned: readonly ShopId[];
-  /** 오늘의 메뉴. 비지 않는다. */
   readonly menus: readonly MenuId[];
-  /** 사고 아직 하룻밤도 팔지 않은 메뉴 */
   readonly debut: readonly MenuId[];
 };
 
@@ -197,7 +194,6 @@ export type GameState = Campaign &
         readonly phase: 'closing';
         readonly page: ClosingPage;
         readonly reputationBefore: number;
-        /** 다음 날로 넘어갈 때 살 것 */
         readonly picked: readonly ShopId[];
         readonly discarded: readonly Discarded[];
         readonly payment: {
@@ -929,7 +925,6 @@ function closing(campaign: Campaign, report: Report): GameState {
   };
 }
 
-/** 문을 연 밤이 끝난다. 오늘 판 새 메뉴는 이제 새 메뉴가 아니다. */
 const close = (
   campaign: Campaign,
   { sales, reviews, missed, soldOut, reboil }: Night,

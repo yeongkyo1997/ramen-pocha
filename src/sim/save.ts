@@ -304,8 +304,7 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-/** 1판의 아침에는 산 것과 오늘의 메뉴가 없다. 그때는 간장 라멘만 팔았다. */
-const upgraded = (version: unknown, morning: unknown) =>
+const upgradeVersion1Morning = (version: unknown, morning: unknown) =>
   version === 1 && isRecord(morning)
     ? { owned: [], menus: ['soy'], debut: [], ...morning }
     : morning;
@@ -313,7 +312,7 @@ const upgraded = (version: unknown, morning: unknown) =>
 export function decode(text: string): Loaded {
   const saved = parseJson(text);
   if (!isRecord(saved)) return { kind: 'lost' };
-  const morning = upgraded(saved.version, saved.morning);
+  const morning = upgradeVersion1Morning(saved.version, saved.morning);
   if (!progress.is(morning)) return { kind: 'lost' };
   const start = dayStart(morning);
   return saved.version === SAVE_VERSION && now.is(saved.now)

@@ -21,7 +21,6 @@ function aboutText(state: Closing, item: ShopId) {
   return `${text}\n${won(short)}이 모자라요. 내일 재료값 ${won(reserveOf(state.reputation))}은 남겨야 해요.`;
 }
 
-/** 마감 정산의 내일 장. 살 것을 담고, 사고 남는 돈을 보여준다. */
 export function createShop(
   page: HTMLElement,
   dispatch: (action: Action) => void,
