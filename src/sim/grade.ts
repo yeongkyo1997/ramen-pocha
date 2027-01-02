@@ -1,3 +1,4 @@
+import type { Toppings } from './guests';
 import { cookedMs, type ReadyBowl } from './kitchen';
 import {
   BROTH_FADE_MS,
@@ -11,7 +12,6 @@ import {
   NOODLE_GOOD_MS,
   PART_POINTS,
   SKILL_SHARE,
-  SOY_RAMEN,
   TOPPINGS,
   WATER_GOOD_MS,
   WATER_OVER_FADE_MS,
@@ -91,11 +91,14 @@ function toppingQuality({ toppings }: ReadyBowl, quality: CutQuality) {
       ) / count;
 }
 
-function toppingCause(bowl: ReadyBowl, quality: CutQuality): Cause {
+function toppingCause(
+  bowl: ReadyBowl,
+  quality: CutQuality,
+  order: Toppings,
+): Cause {
   const { toppings } = bowl;
   const wrong = TOPPINGS.reduce(
-    (sum, topping) =>
-      sum + Math.abs(toppings[topping] - (SOY_RAMEN[CUT[topping]] ?? 0)),
+    (sum, topping) => sum + Math.abs(toppings[topping] - order[topping]),
     0,
   );
   return {
@@ -110,12 +113,16 @@ const lost = ({ skill, points }: Cause) => points * SKILL_SHARE * (1 - skill);
 
 const withoutFloatError = (points: number) => Math.round(points * 1e6) / 1e6;
 
-export function gradeBowl(bowl: ReadyBowl, cutQuality: CutQuality): Graded {
+export function gradeBowl(
+  bowl: ReadyBowl,
+  cutQuality: CutQuality,
+  order: Toppings,
+): Graded {
   const causes = [
     cookCause(cookedMs(bowl.noodle)),
     waterCause(bowl.noodle.drainMs),
     { ...brothCause(bowl.brothMs), quality: bowl.brothQuality },
-    toppingCause(bowl, cutQuality),
+    toppingCause(bowl, cutQuality, order),
   ];
   const score = withoutFloatError(
     causes.reduce(

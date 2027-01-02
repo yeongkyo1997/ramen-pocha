@@ -10,6 +10,14 @@ import {
 } from './cutting';
 import { type Graded, gradeBowl } from './grade';
 import {
+  drawGuest,
+  type Guest,
+  orderOf,
+  priceOf,
+  type Toppings,
+  tipOf,
+} from './guests';
+import {
   addTopping,
   type BasketIndex,
   bowlReady,
@@ -39,16 +47,16 @@ import {
   DELEGATE_SHARE,
   EATING_MS,
   GAME_HOUR_MS,
+  GUESTS,
   guestsPerNight,
   INGREDIENT_QUALITY,
+  LINE_LENGTH,
+  LINE_MS,
   nightMs,
-  PATIENCE_MS,
   PREP_SLOTS,
   QUALITY_LOSS_PER_POINT,
-  SOY_RAMEN_PRICE,
   START_MONEY,
   type Stock,
-  TIP_BEST,
   type Topping,
 } from './rules';
 import { EMPTY_STOCK, type Order, orderCost, sellable } from './stock';
@@ -56,15 +64,30 @@ import { EMPTY_STOCK, type Order, orderCost, sellable } from './stock';
 export type SeatIndex = 0 | 1 | 2;
 
 export type Seat =
-  | { readonly kind: 'waiting'; readonly leavesAt: number }
-  | ({ readonly kind: 'eating'; readonly leavesAt: number } & Graded)
+  | {
+      readonly kind: 'waiting';
+      readonly guest: Guest;
+      readonly leavesAt: number;
+      readonly patience: number;
+    }
+  | ({
+      readonly kind: 'eating';
+      readonly guest: Guest;
+      readonly leavesAt: number;
+      readonly price: number;
+      readonly tip: number;
+    } & Graded)
   | null;
 
 export type Seats = readonly [Seat, Seat, Seat];
 
+export type Arrival = { readonly at: number; readonly guest: Guest };
+export type InLine = { readonly guest: Guest; readonly leavesAt: number };
+
 export type Night = {
   readonly elapsed: number;
-  readonly arrivals: readonly number[];
+  readonly arrivals: readonly Arrival[];
+  readonly line: readonly InLine[];
   readonly seats: Seats;
   readonly lastCall: boolean;
   readonly paused: boolean;
@@ -378,6 +401,7 @@ function openShop(state: Prep): GameState {
     night: {
       elapsed: 0,
       arrivals,
+      line: [],
       seats: [null, null, null],
       lastCall: false,
       paused: false,
@@ -390,7 +414,7 @@ function openShop(state: Prep): GameState {
   };
 }
 
-function drawArrivals(day: number, rng: number): [number[], number] {
+function drawArrivals(day: number, rng: number): [Arrival[], number] {
   const end = nightMs(day);
   const hours = ARRIVAL_WEIGHTS.map((weight, hour) => {
     const start = hour * GAME_HOUR_MS;
@@ -400,15 +424,20 @@ function drawArrivals(day: number, rng: number): [number[], number] {
   const total = hours.reduce((sum, hour) => sum + hour.weight, 0);
   const count = guestsPerNight(day);
   let state = rng;
-  const arrivals = Array.from({ length: count }, (_, guest) => {
+  const times = Array.from({ length: count }, (_, index) => {
     const [random, next] = nextRandom(state);
     state = next;
-    let left = ((guest + random) / count) * total;
+    let left = ((index + random) / count) * total;
     for (const { start, length, weight } of hours) {
       if (left < weight) return Math.floor(start + (left / weight) * length);
       left -= weight;
     }
     return end - 1;
+  });
+  const arrivals = times.map((at) => {
+    const [guest, next] = drawGuest(day, state);
+    state = next;
+    return { at, guest };
   });
   return [arrivals, state];
 }
@@ -420,7 +449,8 @@ function tick(state: Service, ms: number): GameState {
   for (;;) {
     const at = Math.min(
       night.lastCall ? Number.POSITIVE_INFINITY : end,
-      night.arrivals[0] ?? Number.POSITIVE_INFINITY,
+      night.arrivals[0]?.at ?? Number.POSITIVE_INFINITY,
+      ...night.line.map((waiting) => waiting.leavesAt),
       night.reboil?.readyAt ?? Number.POSITIVE_INFINITY,
       ...night.seats.map((seat) => seat?.leavesAt ?? Number.POSITIVE_INFINITY),
     );
@@ -431,8 +461,8 @@ function tick(state: Service, ms: number): GameState {
     const seats = mapSeats(night.seats, (seat) => {
       if (!seat || seat.leavesAt > at) return seat;
       if (seat.kind === 'eating') {
-        earned += SOY_RAMEN_PRICE;
-        if (seat.grade === 'best') tips += TIP_BEST;
+        earned += seat.price;
+        tips += seat.tip;
       }
       return null;
     });
@@ -441,6 +471,7 @@ function tick(state: Service, ms: number): GameState {
       ...night,
       elapsed: at,
       seats,
+      line: night.line.filter((waiting) => waiting.leavesAt > at),
       earned: night.earned + earned,
       tips: night.tips + tips,
     };
@@ -450,7 +481,8 @@ function tick(state: Service, ms: number): GameState {
       night = { ...night, reboil: null };
     }
     if (!night.lastCall && at >= end) night = lastCall(night);
-    if (night.arrivals[0] === at)
+    night = seatLine(night, stationOf({ ...state, pot }, night));
+    if (night.arrivals[0]?.at === at)
       night = arrive(night, stationOf({ ...state, pot }, night));
     if (isOver(night)) return close({ ...state, money, pot }, night);
   }
@@ -462,20 +494,68 @@ const stationOf = (
   { kitchen, reboil }: Night,
 ): Station => ({ kitchen, stock, pot, reboil });
 
-function arrive(night: Night, station: Station): Night {
-  const [at = 0, ...arrivals] = night.arrivals;
-  const free = night.seats.findIndex(
-    (seat, index) => !seat && canStillFill(station, index as SeatIndex),
+const freeSeat = ({ seats }: Night, station: Station) =>
+  ([0, 1, 2] as const).find(
+    (index) => !seats[index] && canStillFill(station, index),
   );
-  if (free === -1) return { ...night, arrivals };
+
+/** 추가할 토핑이 앉아 기다리는 손님들 몫까지 모자라면 요청을 뺀다. */
+function askable(guest: Guest, night: Night, seat: SeatIndex, stock: Stock) {
+  const { request } = guest;
+  if (request?.kind !== 'extra') return guest;
+  const { topping } = request;
+  const lacking = (order: Toppings, index: SeatIndex) =>
+    Math.max(order[topping] - night.kitchen.bowls[index].toppings[topping], 0);
+  let needed = lacking(orderOf(guest), seat);
+  mapSeats(night.seats, (other, index) => {
+    if (other?.kind === 'waiting')
+      needed += lacking(orderOf(other.guest), index);
+    return other;
+  });
+  return needed > stock[CUT[topping]] ? { ...guest, request: null } : guest;
+}
+
+function sit(
+  night: Night,
+  free: SeatIndex,
+  guest: Guest,
+  { stock }: Station,
+): Night {
+  const patience = GUESTS[guest.type].patienceMs;
+  const seated = {
+    kind: 'waiting',
+    guest: askable(guest, night, free, stock),
+    leavesAt: night.elapsed + patience,
+    patience,
+  } as const;
   const seats = mapSeats(night.seats, (seat, index) =>
-    index === free ? { kind: 'waiting', leavesAt: at + PATIENCE_MS } : seat,
+    index === free ? seated : seat,
   );
   const kitchen =
     night.kitchen.selected === null
-      ? { ...night.kitchen, selected: free as SeatIndex }
+      ? { ...night.kitchen, selected: free }
       : night.kitchen;
-  return { ...night, arrivals, seats, kitchen };
+  return { ...night, seats, kitchen };
+}
+
+function seatLine(night: Night, station: Station): Night {
+  const [first, ...line] = night.line;
+  const free = freeSeat(night, station);
+  if (!first || free === undefined) return night;
+  const seated = sit({ ...night, line }, free, first.guest, station);
+  return seatLine(seated, { ...station, kitchen: seated.kitchen });
+}
+
+function arrive(night: Night, station: Station): Night {
+  const [arrival, ...arrivals] = night.arrivals;
+  if (!arrival) return night;
+  const rest = { ...night, arrivals };
+  const free = freeSeat(night, station);
+  if (free !== undefined) return sit(rest, free, arrival.guest, station);
+  if (night.seats.some((seat) => !seat) || night.line.length >= LINE_LENGTH)
+    return rest;
+  const { at, guest } = arrival;
+  return { ...rest, line: [...night.line, { guest, leavesAt: at + LINE_MS }] };
 }
 
 function cookAndSettle(
@@ -517,11 +597,18 @@ function serve(state: Service, index: SeatIndex): GameState {
   const { night } = state;
   const { kitchen } = night;
   const bowl = kitchen.bowls[index];
-  if (night.seats[index]?.kind !== 'waiting' || !bowlReady(bowl)) return state;
+  const waiting = night.seats[index];
+  if (waiting?.kind !== 'waiting' || !bowlReady(bowl)) return state;
+  const { guest, leavesAt, patience } = waiting;
+  const graded = gradeBowl(bowl, state.quality, orderOf(guest));
+  const fast = leavesAt - night.elapsed > patience / 2;
   const eating = {
     kind: 'eating',
+    guest,
     leavesAt: night.elapsed + EATING_MS,
-    ...gradeBowl(bowl, state.quality),
+    price: priceOf(guest),
+    tip: tipOf(guest, graded.grade, fast),
+    ...graded,
   } as const;
   const seats = mapSeats(night.seats, (seat, i) =>
     i === index ? eating : seat,
@@ -556,6 +643,7 @@ const lastCall = (night: Night): Night => ({
   ...night,
   lastCall: true,
   arrivals: [],
+  line: [],
 });
 
 const soldOut = (night: Night): Night => lastCall({ ...night, soldOut: true });
