@@ -6,11 +6,13 @@ import {
   POT_SERVINGS,
   SOY_RAMEN,
   type Stock,
+  SUPPLIERS,
+  type SupplierId,
 } from './rules';
 
 export type Order = Readonly<Record<Ingredient, number>>;
 
-const INGREDIENTS = Object.keys(BUNDLES) as Ingredient[];
+export const INGREDIENTS = Object.keys(BUNDLES) as Ingredient[];
 const RECIPE = Object.entries(SOY_RAMEN) as [keyof Stock, number][];
 
 export const EMPTY_STOCK: Stock = {
@@ -30,8 +32,14 @@ export const sellable = (stock: Stock, pot: Pot) =>
     ...RECIPE.map(([item, amount]) => Math.floor(stock[item] / amount)),
   );
 
-export const orderCost = (order: Order) =>
-  INGREDIENTS.reduce((sum, item) => sum + order[item] * BUNDLES[item].price, 0);
+export const bundlePrice = (item: Ingredient, from: SupplierId) =>
+  BUNDLES[item].price * SUPPLIERS[from].priceTimes;
+
+export const orderCost = (order: Order, from: SupplierId) =>
+  INGREDIENTS.reduce(
+    (sum, item) => sum + order[item] * bundlePrice(item, from),
+    0,
+  );
 
 const servings: Readonly<
   Record<Ingredient, (stock: Stock, pot: Pot) => number>
@@ -45,21 +53,24 @@ const servings: Readonly<
 const servingsPerBundle = (item: Ingredient) =>
   BUNDLES[item].amount * (item === 'bone' ? POT_SERVINGS : 1);
 
-export function suggestOrder({
-  day,
-  reputation,
-  repaid,
-  money,
-  stock,
-  pot,
-}: {
-  readonly day: number;
-  readonly reputation: number;
-  readonly repaid: number;
-  readonly money: number;
-  readonly stock: Stock;
-  readonly pot: Pot;
-}): { readonly order: Order; readonly short: boolean } {
+export function suggestOrder(
+  {
+    day,
+    reputation,
+    repaid,
+    money,
+    stock,
+    pot,
+  }: {
+    readonly day: number;
+    readonly reputation: number;
+    readonly repaid: number;
+    readonly money: number;
+    readonly stock: Stock;
+    readonly pot: Pot;
+  },
+  from: SupplierId,
+): { readonly order: Order; readonly short: boolean } {
   const guests = guestsPerNight({ day, reputation, repaid });
   const order = { ...NO_ORDER };
   const ready = (item: Ingredient) =>
@@ -69,7 +80,7 @@ export function suggestOrder({
       (a, b) => ready(a) - ready(b),
     );
     if (!least) return { order, short: false };
-    if (orderCost(order) + BUNDLES[least].price > money)
+    if (orderCost(order, from) + bundlePrice(least, from) > money)
       return { order, short: true };
     order[least] += 1;
   }

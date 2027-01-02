@@ -6,7 +6,6 @@ import {
   CUT,
   DRAIN_COOK_RATE,
   DRAIN_MIN_MS,
-  INGREDIENT_QUALITY,
   NOODLE_GOOD_MS,
   REBOIL_MS,
   SOY_RAMEN,
@@ -67,7 +66,7 @@ export type Station = {
 const EMPTY_BOWL: Bowl = {
   noodle: null,
   brothMs: 0,
-  brothQuality: INGREDIENT_QUALITY,
+  brothQuality: 0,
   toppings: { negi: 0, egg: 0 },
   undo: null,
 };
