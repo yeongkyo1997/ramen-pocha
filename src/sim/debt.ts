@@ -15,7 +15,6 @@ export const dueOn = (day: number, repaid: number) =>
     ? Math.max(0, dueBy(day) - repaid)
     : 0;
 
-/** `settled`는 `day`의 마감 정산을 지났는지다. */
 export const nextPayday = (day: number, settled: boolean) =>
   INSTALLMENTS.find((installment) =>
     settled ? installment.day > day : installment.day >= day,
