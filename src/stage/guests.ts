@@ -57,7 +57,6 @@ function poseAt(
   bones.sticks.scale.setScalar(p.sticks ? 1 : 0);
 }
 
-/** 엔딩에 찾아오는 손님. 장면이 정한 자리와 몸짓을 그대로 그린다. */
 export function createEndingGuests() {
   const root = new THREE.Group();
   const spawn = createAnimals();

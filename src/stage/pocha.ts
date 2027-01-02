@@ -9,12 +9,10 @@ export type Pocha = {
   readonly root: THREE.Object3D;
   /** 초롱 불빛. 0이면 꺼지고 1이면 밤 영업 밝기다. */
   setGlow(level: number): void;
-  /** 초롱을 하나씩 켠다. 순서는 앞 왼쪽, 앞 오른쪽, 뒤 왼쪽, 뒤 오른쪽이다. */
   lightLanterns(levels: readonly number[]): void;
 };
 
-/** 초롱 하나의 종이 재질을 떼어 내 그 초롱만 밝기를 바꾸게 한다. */
-export function separatePaper(lantern: THREE.Object3D) {
+export function clonePaperMaterials(lantern: THREE.Object3D) {
   const papers: THREE.MeshBasicMaterial[] = [];
   lantern.traverse((object) => {
     if (
@@ -28,7 +26,6 @@ export function separatePaper(lantern: THREE.Object3D) {
   return papers;
 }
 
-// 밤하늘 아래에서 꺼진 종이는 낮보다 어둡게 둔다.
 export const paintPaper = (
   papers: readonly THREE.MeshBasicMaterial[],
   level: number,
@@ -44,7 +41,7 @@ export async function loadPocha(): Promise<Pocha> {
   const lanterns = LANTERNS.map((name) => {
     const node = root.getObjectByName(name);
     if (!node) throw new Error(`모델에 ${name} 노드가 없습니다.`);
-    return { node, papers: separatePaper(node) };
+    return { node, papers: clonePaperMaterials(node) };
   });
 
   const paper = new Set<THREE.MeshBasicMaterial>();

@@ -9,7 +9,7 @@ import {
 } from '../src/stage/ending';
 
 const ENDINGS: readonly Ending[] = ['unpaid', 'paid', 'shop'];
-const CROWDS: readonly Crowd[] = [0, 1, 2];
+const CROWDS: readonly Crowd[] = ['quiet', 'known', 'famous'];
 const LAST = 3 * MOMENT_MS;
 const LATER = LAST + 10_000;
 
@@ -26,8 +26,8 @@ describe('엔딩 장면', () => {
     const crowds = [0, 1, 2, 3, 4].map((stage) =>
       crowdOf(stage * REPUTATION.stage),
     );
-    expect(crowds).toEqual([0, 0, 1, 1, 2]);
-    expect(crowdOf(REPUTATION.max)).toBe(2);
+    expect(crowds).toEqual(['quiet', 'quiet', 'known', 'known', 'famous']);
+    expect(crowdOf(REPUTATION.max)).toBe('famous');
   });
 
   test('못 갚으면 아무도 없거나 한 명이나 세 명이 왔다가 돌아간다', () => {
@@ -40,7 +40,7 @@ describe('엔딩 장면', () => {
 
   test('못 갚은 손님은 빈자리 앞에서 귀를 떨군다', () => {
     const poses = times(LAST).flatMap((ms) =>
-      endingFrame('unpaid', 2, ms).visitors.map(({ pose }) => pose),
+      endingFrame('unpaid', 'famous', ms).visitors.map(({ pose }) => pose),
     );
     expect(poses).toContain('dejected');
   });
@@ -65,54 +65,54 @@ describe('엔딩 장면', () => {
   test('골목 명물에서만 급한 손님과 미식가가 섞인다', () => {
     const animals = (crowd: Crowd) =>
       endingFrame('paid', crowd, LAST).visitors.map(({ animal }) => animal);
-    expect(animals(2)).toContain('rabbit');
-    expect(animals(2)).toContain('fox');
-    expect(animals(1)).not.toContain('rabbit');
-    expect(animals(1)).not.toContain('fox');
+    expect(animals('famous')).toContain('rabbit');
+    expect(animals('famous')).toContain('fox');
+    expect(animals('known')).not.toContain('rabbit');
+    expect(animals('known')).not.toContain('fox');
   });
 
   test('못 갚으면 초롱이 모두 꺼지고 포차 자리는 비어 있다', () => {
-    const end = endingFrame('unpaid', 0, LAST);
-    expect(end.lanterns).toBe(0);
+    const end = endingFrame('unpaid', 'quiet', LAST);
+    expect(end.litShare).toBe(0);
     expect(end.place).toBe('emptyLot');
-    expect(end.shutter).toBe(0);
-    expect(endingFrame('unpaid', 0, 0)).toMatchObject({
+    expect(end.shutterRaised).toBe(0);
+    expect(endingFrame('unpaid', 'quiet', 0)).toMatchObject({
       place: 'pocha',
-      lanterns: 1,
+      litShare: 1,
     });
   });
 
   test('다 갚으면 어두운 포차에 초롱이 모두 켜진다', () => {
-    expect(endingFrame('paid', 0, 0).lanterns).toBe(0);
-    expect(endingFrame('paid', 0, LAST)).toMatchObject({
+    expect(endingFrame('paid', 'quiet', 0).litShare).toBe(0);
+    expect(endingFrame('paid', 'quiet', LAST)).toMatchObject({
       place: 'pocha',
-      lanterns: 1,
+      litShare: 1,
     });
   });
 
   test('가게를 마련하면 포차가 사라지고 셔터가 열린 가게에 불이 켜진다', () => {
-    expect(endingFrame('shop', 0, 0)).toMatchObject({
+    expect(endingFrame('shop', 'quiet', 0)).toMatchObject({
       place: 'pocha',
-      lanterns: 1,
-      shutter: 0,
+      litShare: 1,
+      shutterRaised: 0,
     });
-    expect(endingFrame('shop', 0, LAST)).toMatchObject({
+    expect(endingFrame('shop', 'quiet', LAST)).toMatchObject({
       place: 'shop',
-      lanterns: 1,
-      shutter: 1,
+      litShare: 1,
+      shutterRaised: 1,
     });
   });
 
   test.each(ENDINGS)('%s 엔딩은 따라잡은 장식을 켜고 밝게 끝난다', (ending) => {
-    const end = endingFrame(ending, 0, LAST);
-    expect(end.catchUp).toBe(true);
+    const end = endingFrame(ending, 'quiet', LAST);
+    expect(end.showsCaughtUpDecor).toBe(true);
     expect(end.brightness).toBeGreaterThan(0.8);
   });
 
   test.each(ENDINGS)('%s 엔딩은 포차가 보일 때 장식을 켠다', (ending) => {
     const lit = times(LAST).find(
-      (ms) => endingFrame(ending, 0, ms).catchUp,
+      (ms) => endingFrame(ending, 'quiet', ms).showsCaughtUpDecor,
     ) as number;
-    expect(endingFrame(ending, 0, lit).place).toBe('pocha');
+    expect(endingFrame(ending, 'quiet', lit).place).toBe('pocha');
   });
 });

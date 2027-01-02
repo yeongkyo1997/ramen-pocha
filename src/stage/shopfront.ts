@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SHOP_SEATS } from './ending';
-import { paintPaper, separatePaper } from './pocha';
+import { clonePaperMaterials, paintPaper } from './pocha';
 
 const WIDTH = 2.4;
 const SHUTTER_TOP = 2.05;
@@ -23,7 +23,6 @@ function box(
   return mesh;
 }
 
-/** 포차 뒤 빈 가게의 앞면. 셔터가 올라가면 포차의 초롱과 천막 색을 단 가게가 된다. */
 export function createShopfront(pocha: THREE.Object3D) {
   const part = (name: string) => {
     const node = pocha.getObjectByName(name);
@@ -74,7 +73,7 @@ export function createShopfront(pocha: THREE.Object3D) {
     const copy = part('lantern_fl').clone();
     copy.position.set(x, 1.55, 0.62);
     copy.scale.multiplyScalar(0.8);
-    const papers = separatePaper(copy);
+    const papers = clonePaperMaterials(copy);
     open.add(copy);
     return papers;
   });
@@ -83,7 +82,6 @@ export function createShopfront(pocha: THREE.Object3D) {
   // 가게 안의 빛은 늘 두고 세기만 바꾼다. 빛의 수가 바뀌면 재질을 다시 컴파일한다.
   const lamp = new THREE.PointLight(0xffb45c, 0, 4);
 
-  // 의자는 골목 바닥에 있어서 가게 앞면과 따로 둔다.
   const stools = new THREE.Group();
   const stool = (x: number, z: number) => {
     const copy = part('stool_d').clone();
@@ -102,21 +100,21 @@ export function createShopfront(pocha: THREE.Object3D) {
 
   return {
     front,
-    stools,
+    alleyStools: stools,
     lamp,
     show({
-      shutter: raised,
-      lanterns: lit,
+      shutterRaised,
+      litShare,
       place,
     }: {
-      readonly shutter: number;
-      readonly lanterns: number;
+      readonly shutterRaised: number;
+      readonly litShare: number;
       readonly place: 'pocha' | 'emptyLot' | 'shop';
     }) {
-      shutter.scale.y = 1 - 0.94 * raised;
-      open.visible = room.visible = raised > 0;
+      shutter.scale.y = 1 - 0.94 * shutterRaised;
+      open.visible = room.visible = shutterRaised > 0;
       const shop = place === 'shop';
-      const on = shop ? lit : 0;
+      const on = shop ? litShare : 0;
       inside.color.set(0x241a18).lerp(new THREE.Color(0xffc878), on);
       for (const [i, papers] of lanterns.entries())
         paintPaper(

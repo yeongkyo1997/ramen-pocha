@@ -6,14 +6,20 @@ import type { PoseName } from './poses';
 import type { Ground } from './street';
 
 export const MOMENT_MS = 6_000;
+export const RECORD_MOMENT = 3;
 
-/** 낯선·아는 포차, 동네 맛집·소문난 포차, 골목 명물 */
-export type Crowd = 0 | 1 | 2;
+export type Crowd = 'quiet' | 'known' | 'famous';
 
-const CROWD_OF_STAGE: readonly Crowd[] = [0, 0, 1, 1, 2];
+const CROWD_OF_STAGE: readonly Crowd[] = [
+  'quiet',
+  'quiet',
+  'known',
+  'known',
+  'famous',
+];
 
 export const crowdOf = (reputation: number): Crowd =>
-  CROWD_OF_STAGE[stageOf(reputation)] ?? 0;
+  CROWD_OF_STAGE[stageOf(reputation)] ?? 'quiet';
 
 export type Place = 'pocha' | 'emptyLot' | 'shop';
 
@@ -29,18 +35,13 @@ export type Visitor = {
 export type EndingFrame = {
   readonly place: Place;
   readonly ground: Ground;
-  /** 화면 전체의 밝기. 0이면 캄캄하다. */
   readonly brightness: number;
-  /** 켜진 초롱의 몫. 앞의 것부터 하나씩 켜지고 뒤의 것부터 꺼진다. */
-  readonly lanterns: number;
-  /** 빈 가게의 셔터가 올라간 몫 */
-  readonly shutter: number;
-  /** 12일째에 따라잡은 장식을 켤 때가 지났는가 */
-  readonly catchUp: boolean;
+  readonly litShare: number;
+  readonly shutterRaised: number;
+  readonly showsCaughtUpDecor: boolean;
   readonly visitors: readonly Visitor[];
 };
 
-// 시각은 장면이 시작한 때부터의 초다. 문장 하나가 6초여서 0, 6, 12초에 순간이 바뀐다.
 type Track = readonly (readonly [seconds: number, value: number])[];
 
 type Script = {
@@ -133,7 +134,6 @@ type Visit = {
   readonly spot: Point;
   readonly at: number;
   readonly seated?: boolean;
-  /** 도착한 뒤의 몸짓. 앞의 시각이 지날 때마다 다음 것으로 바뀐다. */
   readonly reacts?: readonly (readonly [seconds: number, pose: PoseName])[];
   readonly leaves?: number;
 };
@@ -178,16 +178,17 @@ const queued = (
   at,
 });
 
-const SEAT_TYPES: readonly GuestType[] = ['normal', 'hurry', 'gourmet'];
-const LINE_TYPES: readonly GuestType[] = [
-  'normal',
-  'normal',
-  'hurry',
-  'normal',
-  'gourmet',
-];
+type Types = {
+  readonly seats: readonly GuestType[];
+  readonly line: readonly GuestType[];
+};
 
-/** 화면의 모양. 세로는 옆이 좁아 줄이 앞으로 늘어선다. */
+const ONLY_NORMAL: Types = { seats: [], line: [] };
+const MIXED: Types = {
+  seats: ['normal', 'hurry', 'gourmet'],
+  line: ['normal', 'normal', 'hurry', 'normal', 'gourmet'],
+};
+
 export type Shape = 'tall' | 'wide';
 
 type Counter = {
@@ -244,22 +245,18 @@ const SHOP_COUNTER: Counter = {
   opens: 12,
 };
 
-// 골목 명물에서만 급한 손님과 미식가가 섞인다.
 function guestsAt(
   { seats, line, opens }: Counter,
   shape: Shape,
   seated: number,
   queue: number,
-  mixed: boolean,
+  types: Types,
 ): readonly Visit[] {
-  const typeOf = (types: readonly GuestType[], i: number) =>
-    mixed ? (types[i] ?? 'normal') : 'normal';
-  // 하나만 오면 가운데 자리에 앉는다.
   const taken = seated === 1 ? seats.slice(1, 2) : seats.slice(0, seated);
   return [
     ...taken.map((spot, i) =>
       seatedAt(
-        typeOf(SEAT_TYPES, i),
+        types.seats[i] ?? 'normal',
         spot,
         [3.4, spot[1] + 0.45],
         opens + i * 0.6,
@@ -270,7 +267,7 @@ function guestsAt(
       .slice(0, queue)
       .map((spot, i) =>
         queued(
-          typeOf(LINE_TYPES, i),
+          types.line[i] ?? 'normal',
           spot,
           [spot[0] + 2.6, spot[1] + 0.2],
           opens + 1.4 + i * 0.35,
@@ -282,13 +279,13 @@ function guestsAt(
 type Visits = Readonly<Record<Crowd, readonly Visit[]>>;
 
 const welcomed = (counter: Counter, shape: Shape): Visits => ({
-  0: guestsAt(counter, shape, 1, 0, false),
-  1: guestsAt(counter, shape, 3, 0, false),
-  2: guestsAt(counter, shape, 3, 5, true),
+  quiet: guestsAt(counter, shape, 1, 0, ONLY_NORMAL),
+  known: guestsAt(counter, shape, 3, 0, ONLY_NORMAL),
+  famous: guestsAt(counter, shape, 3, 5, MIXED),
 });
 
 const visitsFor = (shape: Shape): Readonly<Record<Ending, Visits>> => ({
-  unpaid: { 0: [], 1: MOURNERS.slice(0, 1), 2: MOURNERS },
+  unpaid: { quiet: [], known: MOURNERS.slice(0, 1), famous: MOURNERS },
   paid: welcomed(POCHA_COUNTER, shape),
   shop: welcomed(SHOP_COUNTER, shape),
 });
@@ -340,9 +337,9 @@ export function endingFrame(
     place: there ? moved.to : 'pocha',
     ground: there ? moved.ground : 'plain',
     brightness: valueAt(brightness, seconds),
-    lanterns: valueAt(lanterns, seconds),
-    shutter: valueAt(shutter, seconds),
-    catchUp: seconds >= catchUpAt,
+    litShare: valueAt(lanterns, seconds),
+    shutterRaised: valueAt(shutter, seconds),
+    showsCaughtUpDecor: seconds >= catchUpAt,
     visitors: VISITS[shape][ending][crowd].flatMap(
       (visit, index) => visitorOf(visit, index, seconds) ?? [],
     ),

@@ -15,7 +15,13 @@ import {
   potRise,
 } from './cookware';
 import { createDecor } from './decor';
-import { type Crowd, crowdOf, endingFrame, MOMENT_MS } from './ending';
+import {
+  type Crowd,
+  crowdOf,
+  endingFrame,
+  MOMENT_MS,
+  RECORD_MOMENT,
+} from './ending';
 import { createEndingGuests, createGuests } from './guests';
 import type { Pocha } from './pocha';
 import { createShopfront } from './shopfront';
@@ -209,7 +215,7 @@ export function createStage(
     decor.root,
     ...boiling.map(({ root }) => root),
     visitors.root,
-    shopfront.stools,
+    shopfront.alleyStools,
     shopfront.lamp,
   );
   shopfront.lamp.position.set(0.7, 1.4, -1.6);
@@ -243,9 +249,9 @@ export function createStage(
     elapsed = 0;
   }
 
-  // 마지막 문장 뒤의 캠페인 기록이 떠 있는 동안에도 손님은 계속 움직인다.
   function advance(ms: number) {
-    const until = moment < 3 ? (moment + 1) * MOMENT_MS : Number.MAX_VALUE;
+    const until =
+      moment < RECORD_MOMENT ? (moment + 1) * MOMENT_MS : Number.MAX_VALUE;
     if (ending) endingMs = Math.min(endingMs + ms, until);
     const cameraMoving = legs.length > 0;
     if (!cameraMoving) decor.advance(ms);
@@ -266,7 +272,7 @@ export function createStage(
       canvas.style.filter = '';
       visitors.show([], 0);
       for (const node of cart) node.visible = true;
-      shopfront.show({ place: 'pocha', shutter: 0, lanterns: 0 });
+      shopfront.show({ place: 'pocha', shutterRaised: 0, litShare: 0 });
       return;
     }
     const shape = wide ? 'wide' : 'tall';
@@ -276,13 +282,13 @@ export function createStage(
     shopfront.show(frame);
     street.show(lighting.ending, frame.ground);
     visitors.show(frame.visitors, endingMs / 1000);
-    if (frame.catchUp) decor.cue();
+    if (frame.showsCaughtUpDecor) decor.cue();
     const count = 4 + decor.lanterns;
     const levels = Array.from({ length: count }, (_, i) =>
-      THREE.MathUtils.clamp(frame.lanterns * count - i, 0, 1),
+      THREE.MathUtils.clamp(frame.litShare * count - i, 0, 1),
     );
     pocha.lightLanterns(levels.slice(0, 4));
-    decor.lightLanterns(levels.slice(4), lighting.ending.glow, frame.lanterns);
+    decor.lightLanterns(levels.slice(4), lighting.ending.glow, frame.litShare);
   }
 
   function draw() {
@@ -401,11 +407,10 @@ export function createStage(
       decor.cue();
       wake();
     },
-    /** 엔딩의 n번째 문장이 뜰 때 장면을 그 순간의 처음으로 옮긴다. 3은 캠페인 기록이다. */
     playMoment(index: number) {
       moment = index;
       endingMs = index * MOMENT_MS;
-      if (index === 0) decor.rewind();
+      if (index === 0) decor.hideCaughtUpDecor();
       wake();
     },
     render(app: App) {
