@@ -27,7 +27,6 @@ const PICK = { kind: 'togglePick', item: 'negiRamen' } as const;
 const OPEN = { kind: 'openShop' } as const;
 const toggle = (menu: MenuId) => ({ kind: 'toggleMenu', menu }) as const;
 
-/** 재료 없이 열어 바로 마감한다. 빚이 없는 날에는 돈이 그대로 남는다. */
 const closed = (money: number, day = 2, reputation = 0): GameState =>
   run({ ...morning(day, money), reputation }, OPEN);
 
@@ -44,7 +43,6 @@ const withNegiRamen = (menus: readonly MenuId[], seed = SEED): GameState => ({
   menus,
 });
 
-/** 밤을 끝까지 장사하며 앉은 손님을 모은다. */
 function serveNight(start: GameState) {
   let state = run(start, OPEN);
   const guests = new Map<number, Guest>();

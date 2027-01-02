@@ -23,7 +23,6 @@ export type Request =
   | { readonly kind: 'extra'; readonly topping: Topping }
   | null;
 
-/** 아직 앉지 않은 손님. `pick`은 앉을 때 메뉴를 고르는 난수다. */
 export type Visitor = {
   readonly type: GuestType;
   readonly request: Request;
@@ -38,7 +37,6 @@ export type Guest = {
 
 export type Toppings = Readonly<Record<Topping, number>>;
 
-/** 오늘의 메뉴에서 고르게 고르고, 처음 파는 메뉴는 두 배로 나온다. */
 export function chooseMenu(
   pick: number,
   menus: readonly MenuId[],
@@ -55,7 +53,6 @@ export function chooseMenu(
   return found ?? 'soy';
 }
 
-/** 메뉴를 정한다. 그 메뉴에서 뺄 수 없는 토핑의 빼기 요청은 없어진다. */
 export function seatedGuest({ type, request }: Visitor, menu: MenuId): Guest {
   const refused =
     request?.kind === 'without' && MENUS[menu].without !== request.topping;

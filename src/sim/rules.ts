@@ -60,7 +60,6 @@ export const TOPPINGS: readonly Topping[] = ['negi', 'egg'];
 
 export type MenuId = 'soy' | 'negiRamen';
 
-/** 면은 어느 메뉴나 한 그릇분이다. `without`은 빼 달라는 요청이 나올 수 있는 토핑이다. */
 export const MENUS: Readonly<
   Record<
     MenuId,
@@ -89,7 +88,6 @@ export type ShopId =
   | 'fridge'
   | 'stove';
 
-/** 마감 정산의 열 칸. 순서가 화면의 순서다. `made`가 아니면 아직 살 수 없다. */
 export const SHOP: Readonly<
   Record<ShopId, { readonly price: number; readonly made: boolean }>
 > = {
@@ -105,7 +103,6 @@ export const SHOP: Readonly<
   stove: { price: 50_000, made: false },
 };
 export const SHOP_IDS = Object.keys(SHOP) as ShopId[];
-/** 사고 나서도 내일 손님 한 명마다 남겨야 하는 돈 */
 export const RESERVE_PER_GUEST = 3_000;
 
 export const NEGI_SLICES = 14;
