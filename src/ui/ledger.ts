@@ -1,7 +1,14 @@
+import { depositShown, dueOn, nextPayday, owed } from '../sim/debt';
 import type { Action, GameState } from '../sim/game';
 import { servingsLeft } from '../sim/kitchen';
 import { guestsPerNight } from '../sim/reputation';
-import { BUNDLES, CUT, type Ingredient, SOY_RAMEN } from '../sim/rules';
+import {
+  BUNDLES,
+  CUT,
+  DEPOSIT,
+  type Ingredient,
+  SOY_RAMEN,
+} from '../sim/rules';
 import { NO_ORDER, type Order, orderCost, suggestOrder } from '../sim/stock';
 import { button, element, setText, won } from './dom';
 
@@ -35,6 +42,22 @@ const ROWS: Readonly<Record<Ingredient, Row>> = {
   },
 };
 
+export function debtText({ day, money, repaid, phase }: GameState) {
+  const settled = phase === 'closing';
+  const lines = [`남은 빚 ${won(owed(repaid))}`];
+  const payday = nextPayday(day, settled);
+  if (payday !== undefined) {
+    const due = dueOn(payday, repaid);
+    lines.push(
+      money < due
+        ? `${payday}일째까지 ${won(due - money)} 모자라요`
+        : `${payday}일째에 갚을 ${won(due)}을 모았어요`,
+    );
+  }
+  if (depositShown(day, settled)) lines.push(`가게 보증금 ${won(DEPOSIT)}`);
+  return lines.join('\n');
+}
+
 export function createLedger(
   root: HTMLElement,
   dispatch: (action: Action) => void,
@@ -46,6 +69,7 @@ export function createLedger(
   const head = element('div', 'sheet-head', sheet);
   const title = element('p', '', head);
   button('닫기', close, head, 'ghost');
+  const debt = element('p', 'debt', sheet);
   const rows = element('div', 'rows', sheet);
   const warning = element(
     'p',
@@ -116,6 +140,7 @@ export function createLedger(
         warning.hidden = !suggestion.short;
       }
       money = state.money;
+      setText(debt, debtText(state));
       setText(
         title,
         `도매상 · 예상 손님 ${guestsPerNight(state)}명 · ${won(money)}`,
@@ -131,6 +156,7 @@ export function createNote(root: HTMLElement) {
   const note = element('div', 'note', root);
   const bowls = element('p', '', note);
   const left = element('p', '', note);
+  const debt = element('p', 'debt', note);
   element(
     'p',
     '',
@@ -142,6 +168,7 @@ export function createNote(root: HTMLElement) {
       note.hidden = !open;
       if (state.phase !== 'service') return;
       const { stock, pot, night } = state;
+      setText(debt, debtText(state));
       setText(
         bowls,
         `라멘 ${servingsLeft({ ...night, stock, pot: state.pot })}그릇`,
