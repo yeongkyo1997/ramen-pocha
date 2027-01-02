@@ -9,16 +9,17 @@ import {
 } from '../sim/rules';
 import { sellable } from '../sim/stock';
 import { button, element, setText } from './dom';
+import { brothFreshnessText } from './ledger';
 
 const CUT_LABEL: Readonly<Record<Topping, string>> = {
   negi: '파 손질',
   egg: '달걀 손질',
 };
 
-function potText(pot: Pot) {
+function potText(pot: Pot, slots: number) {
   if (!pot) return '솥이 비었어요';
   const boiled = `${pot.simmered}칸 끓임 · 진하기 ${Math.round(strength(pot.simmered) * 100)}%`;
-  return `육수 ${pot.servings}그릇${pot.lit ? '' : ' · 불 꺼짐'}\n${boiled}`;
+  return `육수 ${pot.servings}그릇 · ${brothFreshnessText(pot, slots)}${pot.lit ? '' : ' · 불 꺼짐'}\n${boiled}`;
 }
 
 export function createPrepPanel(
@@ -67,7 +68,7 @@ export function createPrepPanel(
       });
       setText(slotText, `남은 칸 ${state.slots}`);
       setText(bowls, `팔 수 있는 라멘 ${sellable(stock, pot)}그릇`);
-      setText(soup, potText(pot));
+      setText(soup, potText(pot, state.slots));
       for (const { item, node, cost, action, delegate } of cuts) {
         const best = state.best[item];
         delegate.node.hidden = best === null || best < DELEGATE_LEAST;

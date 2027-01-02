@@ -363,6 +363,7 @@ body {
 
 #hud .closing .closing-note {
   margin-top: 8px;
+  word-break: keep-all;
   color: #ffd36b;
 }
 
@@ -691,6 +692,20 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.suppliers {
+  display: flex;
+  gap: 8px;
+}
+
+#hud .suppliers button {
+  flex: 1;
+}
+
+#hud .sheet .supplier-note {
+  font-size: 13px;
+  word-break: keep-all;
 }
 
 .rows {

@@ -1,3 +1,4 @@
+import type { Discarded } from '../sim/freshness';
 import {
   type Action,
   type ClosingPage,
@@ -10,6 +11,7 @@ import {
   DEPOSIT,
   DEPOSIT_DAY,
   LAST_DAY,
+  type Perishable,
   REPUTATION,
   SOY_RAMEN_PRICE,
 } from '../sim/rules';
@@ -32,6 +34,19 @@ const OUTCOME_WORD: Readonly<Record<Outcome, string>> = {
   poor: '아쉬움',
   left: '화나서 떠남',
 };
+
+const DISCARDED_TEXT: Readonly<Record<Perishable, (amount: number) => string>> =
+  {
+    noodle: (amount) => `면 ${amount}그릇분`,
+    cutNegi: (amount) => `손질한 파 ${amount}개`,
+    cutEgg: (amount) => `손질한 달걀 ${amount}개`,
+    broth: (amount) => `육수 ${amount}그릇`,
+  };
+
+const discardedText = (discarded: readonly Discarded[]) =>
+  `시들어서 버렸어요: ${discarded
+    .map(({ item, amount }) => DISCARDED_TEXT[item](amount))
+    .join(', ')}`;
 
 const POINTS_PER_ARROW = 4;
 const MOST_ARROWS = 3;
@@ -145,6 +160,7 @@ function createReputationPage(parent: HTMLElement) {
   changed.setAttribute('role', 'status');
   const reasons = element('div', '', page);
   const missed = element('p', 'closing-note', page);
+  const discarded = element('p', 'closing-note', page);
 
   const widen = (from: number, to: number, delay: number) =>
     fill.animate([{ width: `${from}%` }, { width: `${to}%` }], {
@@ -201,6 +217,8 @@ function createReputationPage(parent: HTMLElement) {
       }
       missed.hidden = state.missed === 0;
       setText(missed, `놓친 손님 ${state.missed}명`);
+      discarded.hidden = state.discarded.length === 0;
+      setText(discarded, discardedText(state.discarded));
       move(state.reputationBefore, state.reputation, state.day === LAST_DAY);
     },
   };
