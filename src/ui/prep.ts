@@ -91,33 +91,3 @@ export function createPrepPanel(
     },
   };
 }
-
-export function createOpenCheck(
-  root: HTMLElement,
-  open: () => void,
-  cancel: () => void,
-) {
-  const shade = element('div', 'shade', root);
-  const box = element('div', 'confirm', shade);
-  box.setAttribute('role', 'alertdialog');
-  box.setAttribute('aria-label', '가게 열기 확인');
-  const message = element('p', '', box);
-  const choices = element('div', 'choices', box);
-  const back = button('더 준비하기', cancel, choices, 'ghost');
-  button('가게 열기', open, choices);
-
-  return {
-    render(state: GameState, asking: boolean) {
-      const opening = shade.hidden && asking;
-      shade.hidden = !asking;
-      if (state.phase !== 'prep') return;
-      setText(
-        message,
-        sellable(state.stock, state.pot) === 0
-          ? '팔 수 있는 라멘이 없어요.\n지금 열면 바로 마감해요.'
-          : `아직 칸이 ${state.slots}개 남았어요.\n가게를 열까요?`,
-      );
-      if (opening) back.focus();
-    },
-  };
-}

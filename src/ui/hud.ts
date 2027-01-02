@@ -22,12 +22,13 @@ import {
 import { sellable } from '../sim/stock';
 import type { Placement } from '../stage/stage';
 import { createClosing } from './closing';
+import { createConfirm } from './confirm';
 import { createCooking } from './cooking';
 import { createCuttingBoard } from './cutting';
 import { button, element, setText, tapButton, won } from './dom';
 import { createEnding } from './ending';
 import { createLedger, createNote } from './ledger';
-import { createOpenCheck, createPrepPanel } from './prep';
+import { createPrepPanel } from './prep';
 
 const PHASE_LABEL: Record<Phase, string> = {
   prep: '낮 준비',
@@ -123,6 +124,13 @@ function notice(day: number, night: Night) {
     : '';
 }
 
+function openQuestion(state: GameState) {
+  if (state.phase !== 'prep') return null;
+  return sellable(state.stock, state.pot) === 0
+    ? '팔 수 있는 라멘이 없어요.\n지금 열면 바로 마감해요.'
+    : `아직 칸이 ${state.slots}개 남았어요.\n가게를 열까요?`;
+}
+
 export function createHud(
   root: HTMLElement,
   dispatch: (action: Action) => void,
@@ -169,11 +177,13 @@ export function createHud(
   const board = createCuttingBoard(root, dispatch);
   const note = createNote(root);
   const ledger = createLedger(root, dispatch, () => toggle(undefined));
-  const check = createOpenCheck(
-    root,
-    () => dispatch({ kind: 'openShop' }),
-    () => toggle(undefined),
-  );
+  const check = createConfirm(root, {
+    name: '가게 열기 확인',
+    back: '더 준비하기',
+    accept: '가게 열기',
+    onBack: () => toggle(undefined),
+    onAccept: () => dispatch({ kind: 'openShop' }),
+  });
 
   const cover = element('div', 'cover', root);
   element('p', '', cover, '잠시 멈췄어요');
@@ -196,7 +206,7 @@ export function createHud(
     board.render(state);
     note.render(state, Boolean(night) && shown === 'ledger');
     ledger.render(state, state.phase === 'prep' && shown === 'ledger');
-    check.render(state, shown === 'check');
+    check.render(shown === 'check' ? openQuestion(state) : null);
 
     open.hidden = state.phase !== 'prep' || cutting;
     stop.hidden = !night || night.lastCall;
