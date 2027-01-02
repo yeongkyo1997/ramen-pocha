@@ -1,0 +1,61 @@
+import { type Pot, potQuality } from './pot';
+import { withoutFloatError } from './round';
+import {
+  DISCARD_BELOW,
+  FRESHNESS_LEAST,
+  NIGHT_LOSS,
+  type Perishable,
+  type Quality,
+  type Stock,
+} from './rules';
+
+export type Freshness = 'fresh' | 'okay' | 'wilted';
+
+export type Discarded = {
+  readonly item: Perishable;
+  readonly amount: number;
+};
+
+type Lot = { readonly amount: number; readonly quality: number };
+
+export const mixedQuality = (held: Lot, added: Lot) =>
+  added.amount === 0
+    ? held.quality
+    : withoutFloatError(
+        (held.quality * held.amount + added.quality * added.amount) /
+          (held.amount + added.amount),
+      );
+
+export const freshnessOf = (quality: number): Freshness =>
+  quality >= FRESHNESS_LEAST.fresh
+    ? 'fresh'
+    : quality >= FRESHNESS_LEAST.okay
+      ? 'okay'
+      : 'wilted';
+
+const afterNight = (quality: number, item: Perishable) =>
+  withoutFloatError(quality - NIGHT_LOSS[item]);
+
+export const isLastNight = (quality: number, item: Perishable) =>
+  afterNight(quality, item) < DISCARD_BELOW;
+
+const AGING_STOCK = ['noodle', 'cutNegi', 'cutEgg'] as const;
+
+export function passNight(stock: Stock, quality: Quality, pot: Pot) {
+  const left = { ...stock };
+  const aged = { ...quality };
+  const discarded: Discarded[] = [];
+  for (const item of AGING_STOCK) {
+    if (stock[item] === 0) continue;
+    aged[item] = afterNight(quality[item], item);
+    if (aged[item] >= DISCARD_BELOW) continue;
+    discarded.push({ item, amount: stock[item] });
+    left[item] = 0;
+  }
+  let soup = pot && { ...pot, staled: pot.staled + NIGHT_LOSS.broth };
+  if (soup && potQuality(soup) < DISCARD_BELOW) {
+    discarded.push({ item: 'broth', amount: soup.servings });
+    soup = null;
+  }
+  return { stock: left, quality: aged, pot: soup, discarded };
+}

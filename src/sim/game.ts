@@ -9,6 +9,7 @@ import {
   tapEgg,
 } from './cutting';
 import { dueOn } from './debt';
+import { type Discarded, mixedQuality, passNight } from './freshness';
 import { type Graded, gradeBowl } from './grade';
 import {
   drawGuest,
@@ -47,29 +48,37 @@ import {
   review,
 } from './reputation';
 import { nextRandom } from './rng';
+import { withoutFloatError } from './round';
 import {
   ARRIVAL_WEIGHTS,
   BUNDLES,
   CUT,
-  type CutQuality,
   DELEGATE_LEAST,
   DELEGATE_SHARE,
   EATING_MS,
   GAME_HOUR_MS,
   GUESTS,
-  INGREDIENT_QUALITY,
   LAST_DAY,
   LINE_LENGTH,
   LINE_MS,
   nightMs,
   PREP_SLOTS,
   QUALITY_LOSS_PER_POINT,
+  type Quality,
   SOY_RAMEN_PRICE,
   START_MONEY,
   type Stock,
+  SUPPLIERS,
+  type SupplierId,
   type Topping,
 } from './rules';
-import { EMPTY_STOCK, type Order, orderCost, sellable } from './stock';
+import {
+  EMPTY_STOCK,
+  INGREDIENTS,
+  type Order,
+  orderCost,
+  sellable,
+} from './stock';
 
 export type SeatIndex = 0 | 1 | 2;
 
@@ -140,7 +149,7 @@ type Campaign = {
   readonly rng: number;
   readonly stock: Stock;
   readonly pot: Pot;
-  readonly quality: CutQuality;
+  readonly quality: Quality;
   readonly best: Readonly<Record<Topping, number | null>>;
 };
 
@@ -162,6 +171,7 @@ export type GameState = Campaign &
         readonly phase: 'closing';
         readonly page: ClosingPage;
         readonly reputationBefore: number;
+        readonly discarded: readonly Discarded[];
         readonly payment: {
           readonly due: number;
           readonly paid: number;
@@ -175,7 +185,11 @@ type Prep = Extract<GameState, { phase: 'prep' }>;
 type Service = Extract<GameState, { phase: 'service' }>;
 
 export type Action =
-  | { readonly kind: 'buy'; readonly order: Order }
+  | {
+      readonly kind: 'buy';
+      readonly from: SupplierId;
+      readonly order: Order;
+    }
   | { readonly kind: 'startCut'; readonly ingredient: Topping }
   | { readonly kind: 'delegateCut'; readonly ingredient: Topping }
   | { readonly kind: 'slice'; readonly from: Point; readonly to: Point }
@@ -206,6 +220,15 @@ export type Action =
   | { readonly kind: 'finish' }
   | { readonly kind: 'restart'; readonly seed: number };
 
+const STARTING_QUALITY: Quality = {
+  noodle: SUPPLIERS.wholesale.quality,
+  negi: SUPPLIERS.wholesale.quality,
+  egg: SUPPLIERS.wholesale.quality,
+  bone: SUPPLIERS.wholesale.quality,
+  cutNegi: SUPPLIERS.wholesale.quality,
+  cutEgg: SUPPLIERS.wholesale.quality,
+};
+
 export const newCampaign = (seed: number): GameState => ({
   day: 1,
   money: START_MONEY,
@@ -215,7 +238,7 @@ export const newCampaign = (seed: number): GameState => ({
   rng: seed >>> 0,
   stock: EMPTY_STOCK,
   pot: null,
-  quality: { cutNegi: INGREDIENT_QUALITY, cutEgg: INGREDIENT_QUALITY },
+  quality: STARTING_QUALITY,
   best: { negi: null, egg: null },
   phase: 'prep',
   slots: PREP_SLOTS,
@@ -254,7 +277,7 @@ const isIdle = (state: GameState): state is Prep =>
 export function reduce(state: GameState, action: Action): GameState {
   switch (action.kind) {
     case 'buy':
-      return isIdle(state) ? buy(state, action.order) : state;
+      return isIdle(state) ? buy(state, action.from, action.order) : state;
     case 'startCut':
       return isIdle(state) ? startCut(state, action.ingredient) : state;
     case 'delegateCut':
@@ -356,26 +379,34 @@ export function reduce(state: GameState, action: Action): GameState {
 export const isRunning = (state: GameState): state is Service =>
   state.phase === 'service' && !state.night.paused;
 
-function buy(state: Prep, order: Order): GameState {
+function buy(state: Prep, from: SupplierId, order: Order): GameState {
+  const supplier = SUPPLIERS[from];
   const counts = Object.values(order);
-  const cost = orderCost(order);
+  const cost = orderCost(order, from);
   if (
     !counts.every((count) => Number.isInteger(count) && count >= 0) ||
     cost === 0 ||
-    cost > state.money
+    cost > state.money ||
+    supplier.slots > state.slots
   )
     return state;
-  const { stock } = state;
+  const stock = { ...state.stock };
+  const quality = { ...state.quality };
+  for (const item of INGREDIENTS) {
+    const amount = order[item] * BUNDLES[item].amount;
+    quality[item] = mixedQuality(
+      { amount: stock[item], quality: quality[item] },
+      { amount, quality: supplier.quality },
+    );
+    stock[item] += amount;
+  }
   return {
     ...state,
     money: state.money - cost,
-    stock: {
-      ...stock,
-      noodle: stock.noodle + order.noodle * BUNDLES.noodle.amount,
-      negi: stock.negi + order.negi * BUNDLES.negi.amount,
-      egg: stock.egg + order.egg * BUNDLES.egg.amount,
-      bone: stock.bone + order.bone * BUNDLES.bone.amount,
-    },
+    slots: state.slots - supplier.slots,
+    pot: simmer(state.pot, supplier.slots),
+    stock,
+    quality,
   };
 }
 
@@ -400,14 +431,18 @@ function finishCut(
 ): Prep {
   const { stock, quality } = state;
   const done = CUT[ingredient];
-  const fresh = INGREDIENT_QUALITY - QUALITY_LOSS_PER_POINT * (100 - score);
+  const made = withoutFloatError(
+    quality[ingredient] - QUALITY_LOSS_PER_POINT * (100 - score),
+  );
   return {
     ...state,
     stock: { ...stock, [done]: stock[done] + count },
     quality: {
       ...quality,
-      [done]:
-        (quality[done] * stock[done] + fresh * count) / (stock[done] + count),
+      [done]: mixedQuality(
+        { amount: stock[done], quality: quality[done] },
+        { amount: count, quality: made },
+      ),
     },
     cutting: null,
   };
@@ -448,7 +483,7 @@ function boilBroth(state: Prep): GameState {
     ...state,
     slots: slots - 1,
     stock: { ...stock, bone: stock.bone - 1 },
-    pot: newPot(true),
+    pot: newPot(true, state.quality.bone),
   };
 }
 
@@ -547,7 +582,7 @@ function tick(state: Service, ms: number): GameState {
     };
 
     if (night.reboil?.readyAt === at) {
-      pot = newPot(false);
+      pot = newPot(false, state.quality.bone);
       night = { ...night, reboil: null };
     }
     if (!night.lastCall && at >= end) night = lastCall(night);
@@ -731,12 +766,14 @@ const isOver = (night: Night) =>
   night.lastCall && night.seats.every((seat) => seat === null);
 
 function closing(campaign: Campaign, report: Report): GameState {
-  const { day, money, repaid, record, reputation } = campaign;
+  const { day, money, repaid, record, reputation, stock, quality, pot } =
+    campaign;
   const due = dueOn(day, repaid);
   const paid = Math.min(money, due);
   return {
     ...campaignOf(campaign),
     ...report,
+    ...passNight(stock, quality, pot),
     money: money - paid,
     repaid: repaid + paid,
     record: {
@@ -756,7 +793,10 @@ const close = (
   { sales, reviews, missed, soldOut, reboil }: Night,
 ): GameState =>
   closing(
-    { ...campaign, pot: reboil ? newPot(false) : campaign.pot },
+    {
+      ...campaign,
+      pot: reboil ? newPot(false, campaign.quality.bone) : campaign.pot,
+    },
     { sales, reviews, missed, soldOut },
   );
 

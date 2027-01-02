@@ -85,7 +85,7 @@ export function createLedger(
   const total = element('p', '', foot);
   const buy = button(
     '사기',
-    () => dispatch({ kind: 'buy', order: draft }),
+    () => dispatch({ kind: 'buy', from: 'wholesale', order: draft }),
     foot,
   );
 
@@ -118,7 +118,7 @@ export function createLedger(
   });
 
   function paint() {
-    const cost = orderCost(draft);
+    const cost = orderCost(draft, 'wholesale');
     for (const { item, less, count, more } of lines) {
       setText(count, String(draft[item]));
       less.disabled = draft[item] === 0;
@@ -139,7 +139,7 @@ export function createLedger(
       ]);
       if (key !== filledFor) {
         filledFor = key;
-        const suggestion = suggestOrder(state);
+        const suggestion = suggestOrder(state, 'wholesale');
         draft = suggestion.order;
         warning.hidden = !suggestion.short;
       }

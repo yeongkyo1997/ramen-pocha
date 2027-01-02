@@ -7,6 +7,35 @@ export type Topping = 'negi' | 'egg';
 /** 면은 그릇분, 파와 달걀은 개, 뼈는 솥분으로 센다. */
 export type Stock = Readonly<Record<Ingredient | 'cutNegi' | 'cutEgg', number>>;
 
+export type Quality = Readonly<Record<keyof Stock, number>>;
+
+export type SupplierId = 'wholesale' | 'market';
+
+export const SUPPLIERS: Readonly<
+  Record<
+    SupplierId,
+    {
+      readonly quality: number;
+      readonly priceTimes: number;
+      readonly slots: 0 | 1;
+    }
+  >
+> = {
+  wholesale: { quality: 75, priceTimes: 1, slots: 0 },
+  market: { quality: 95, priceTimes: 1.25, slots: 1 },
+};
+
+export type Perishable = 'noodle' | 'cutNegi' | 'cutEgg' | 'broth';
+
+export const NIGHT_LOSS: Readonly<Record<Perishable, number>> = {
+  noodle: 25,
+  cutNegi: 20,
+  cutEgg: 10,
+  broth: 15,
+};
+export const DISCARD_BELOW = 40;
+export const FRESHNESS_LEAST = { fresh: 70, okay: 50 } as const;
+
 export const PREP_SLOTS = 6;
 export const POT_SERVINGS = 10;
 /** 끓인 칸이 1부터 6일 때 뼈의 품질에 곱한다. */
@@ -35,8 +64,6 @@ export const SOY_RAMEN: Partial<Stock> = {
 
 export const TOPPINGS: readonly Topping[] = ['negi', 'egg'];
 
-export type CutQuality = Readonly<Record<'cutNegi' | 'cutEgg', number>>;
-
 export const NEGI_SLICES = 14;
 export const NEGI_SLICE_WIDTH = 20;
 export const THICKNESS_SLACK = 0.12;
@@ -57,7 +84,6 @@ export const EXTRA_PRICE: Readonly<Record<Topping, number>> = {
   egg: 1_000,
 };
 
-export const INGREDIENT_QUALITY = 75;
 export const SKILL_SHARE = 0.6;
 export const PART_POINTS = { noodle: 40, broth: 30, topping: 30 } as const;
 export const COOK_SHARE_OF_NOODLE = 0.75;

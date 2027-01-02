@@ -1,17 +1,21 @@
-import { INGREDIENT_QUALITY, POT_SERVINGS, SIMMER, type Stock } from './rules';
+import { withoutFloatError } from './round';
+import { POT_SERVINGS, SIMMER, type Stock } from './rules';
 
 /** null이면 빈 솥이다. lit이면 낮에 칸을 쓸 때마다 함께 끓는다. */
 export type Pot = {
   readonly servings: number;
   readonly boneQuality: number;
   readonly simmered: number;
+  /** 밤을 넘기며 내려간 품질 */
+  readonly staled: number;
   readonly lit: boolean;
 } | null;
 
-export const newPot = (lit: boolean): Pot => ({
+export const newPot = (lit: boolean, boneQuality: number): Pot => ({
   servings: POT_SERVINGS,
-  boneQuality: INGREDIENT_QUALITY,
+  boneQuality,
   simmered: 1,
+  staled: 0,
   lit,
 });
 
@@ -23,7 +27,7 @@ export const simmer = (pot: Pot, slots: number): Pot =>
 export const strength = (simmered: number) => SIMMER[simmered - 1] ?? 1;
 
 export const potQuality = (pot: NonNullable<Pot>) =>
-  pot.boneQuality * strength(pot.simmered);
+  withoutFloatError(pot.boneQuality * strength(pot.simmered) - pot.staled);
 
 export const ladle = (pot: Pot): Pot =>
   pot && pot.servings > 1 ? { ...pot, servings: pot.servings - 1 } : null;
