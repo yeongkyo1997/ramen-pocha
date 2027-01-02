@@ -3,11 +3,9 @@ import {
   type GameState,
   type Night,
   type Phase,
-  ramenTotal,
   reduce,
   type Seat,
   type SeatIndex,
-  tipTotal,
 } from '../sim/game';
 import type { Grade, Reason } from '../sim/grade';
 import type { Request } from '../sim/guests';
@@ -23,6 +21,7 @@ import {
 } from '../sim/rules';
 import { sellable } from '../sim/stock';
 import type { Placement } from '../stage/stage';
+import { createClosing } from './closing';
 import { createCooking } from './cooking';
 import { createCuttingBoard } from './cutting';
 import { button, element, setText, tapButton, won } from './dom';
@@ -162,14 +161,7 @@ export function createHud(
     (seat) => createSeat(root, () => dispatch({ kind: 'serve', seat })),
   );
 
-  const summary = element('div', 'summary', root);
-  const earned = element('p', 'earned', summary);
-  const ramen = element('p', '', summary);
-  const tips = element('p', '', summary);
-  const total = element('p', '', summary);
-  const ranOut = element('p', '', summary, '간장 라멘이 품절이었어요');
-  send('다음 날로', { kind: 'startNextDay' }, summary);
-
+  const closing = createClosing(root, dispatch);
   const prep = createPrepPanel(root, dispatch);
   const board = createCuttingBoard(root, dispatch);
   const note = createNote(root);
@@ -227,16 +219,7 @@ export function createHud(
 
     cooking.render(state);
 
-    summary.hidden = state.phase !== 'closing';
-    if (state.phase === 'closing') {
-      const ramenSum = ramenTotal(state.sales);
-      const tipSum = tipTotal(state.sales);
-      setText(earned, `오늘 번 돈 ${won(ramenSum + tipSum)}`);
-      setText(ramen, `라멘 ${won(ramenSum)}`);
-      setText(tips, `팁 ${won(tipSum)}`);
-      setText(total, `가진 돈 ${won(state.money)}`);
-      ranOut.hidden = !state.soldOut;
-    }
+    closing.render(state);
 
     const opening = cover.hidden && Boolean(night?.paused);
     cover.hidden = !night?.paused;
@@ -244,6 +227,7 @@ export function createHud(
   }
 
   return {
+    covered: closing.covered,
     render(state: GameState) {
       if (state.phase !== current?.phase) shown = undefined;
       current = state;
