@@ -20,7 +20,7 @@ const hud = createHud(hudRoot, dispatch);
 const stage = createStage(canvas, pocha, {
   onTime: (ms) => dispatch({ kind: 'tick', ms }),
   onDraw: hud.place,
-  covered: hud.covered,
+  coveredByLedger: hud.coveredByLedger,
 });
 
 function dispatch(action: Action) {

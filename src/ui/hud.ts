@@ -227,7 +227,7 @@ export function createHud(
   }
 
   return {
-    covered: closing.covered,
+    coveredByLedger: closing.coveredByLedger,
     render(state: GameState) {
       if (state.phase !== current?.phase) shown = undefined;
       current = state;
