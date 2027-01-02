@@ -3,8 +3,10 @@ import {
   type Action,
   type GameState,
   newCampaign,
+  ramenTotal,
   reduce,
   type SeatIndex,
+  tipTotal,
 } from '../src/sim/game';
 import { type Guest, orderOf } from '../src/sim/guests';
 import {
@@ -203,7 +205,7 @@ test('45초 안에 받지 못한 손님은 돈을 내지 않고 나간다', () =
   expect(run(seated, tick(45_000))).toMatchObject({
     phase: 'closing',
     money: 8_000,
-    earned: 0,
+    sales: { bowls: 0 },
   });
 });
 
@@ -212,8 +214,7 @@ test('첫날은 6명이 3분 동안, 둘째 날은 8명이 4분 동안 온다', 
   expect(first.served).toBe(6);
   expect(first.state).toMatchObject({
     money: 71_000,
-    earned: 48_000,
-    tips: 15_000,
+    sales: { bowls: 6, extra: 0, bestTips: 9_000, fastTips: 6_000 },
   });
   expect(first.ms).toBeGreaterThanOrEqual(180_000);
   expect(first.ms).toBeLessThan(230_000);
@@ -229,7 +230,7 @@ test('첫날은 6명이 3분 동안, 둘째 날은 8명이 4분 동안 온다', 
     ),
   );
   expect(second.served).toBe(8);
-  expect(second.state).toMatchObject({ day: 2, money: 141_000, tips: 20_000 });
+  expect(second.state).toMatchObject({ day: 2, money: 141_000 });
   expect(second.ms).toBeGreaterThanOrEqual(240_000);
   expect(second.ms).toBeLessThan(290_000);
 });
@@ -249,7 +250,7 @@ test('그만 받기를 누르면 새 손님이 끊기고 앉은 손님은 받을
   expect(run(cookBowl(stopped, 0), serve(0), tick(5_000))).toMatchObject({
     phase: 'closing',
     money: 17_000,
-    earned: 8_000,
+    sales: { bowls: 1, extra: 0 },
   });
 });
 
@@ -477,7 +478,7 @@ test('마지막 그릇을 내면 품절이 되어 기다리던 손님은 그냥 
     phase: 'closing',
     soldOut: true,
     money: 17_000,
-    earned: 8_000,
+    sales: { bowls: 1, extra: 0 },
   });
 });
 
@@ -492,7 +493,7 @@ test('팔 수 있는 라멘이 없으면 가게를 열자마자 마감한다', (
   expect(run(raw, { kind: 'openShop' })).toMatchObject({
     phase: 'closing',
     money: 12_000,
-    earned: 0,
+    sales: { bowls: 0 },
   });
 });
 
@@ -732,7 +733,7 @@ test('마지막 남은 라멘을 버리면 품절이 되고, 손님이 없으면
   expect(run(poured, empty(0))).toMatchObject({
     phase: 'closing',
     soldOut: true,
-    earned: 0,
+    sales: { bowls: 0 },
   });
 });
 
@@ -822,8 +823,7 @@ test('값은 등급과 같고 팁은 마감에 따로 남는다', () => {
     expect(closed).toMatchObject({
       phase: 'closing',
       money: 16_000 + tips,
-      earned: 8_000,
-      tips,
+      sales: { bowls: 1, extra: 0 },
     });
   }
 });
@@ -905,8 +905,7 @@ test('토핑이 떨어지면 새 손님은 끊기고, 앉은 손님에게는 빼
   expect(run(second, tick(5_000))).toMatchObject({
     phase: 'closing',
     soldOut: true,
-    earned: 16_000,
-    tips: 2_500,
+    sales: { bowls: 2, bestTips: 1_500, fastTips: 1_000 },
   });
 });
 
@@ -923,7 +922,7 @@ test('면이 떨어지면 남은 손님은 값을 내지 않고 바로 돌아간
     phase: 'closing',
     soldOut: true,
     money: 8_000,
-    earned: 0,
+    sales: { bowls: 0 },
   });
 });
 
@@ -1265,7 +1264,7 @@ const served = (
     tick(5_000),
   );
   if (done.phase !== 'closing') throw new Error('마감하지 않음');
-  return { earned: done.earned, tips: done.tips };
+  return { earned: ramenTotal(done.sales), tips: tipTotal(done.sales) };
 };
 
 test('빠른 팁은 인내심이 절반 넘게 남았을 때만 붙고, 최고 팁과 겹친다', () => {
@@ -1396,4 +1395,191 @@ test('급한 손님과 요청은 2일째부터, 미식가는 4일째부터 온�
     }
     if (day < 4) expect(guests.some((g) => g.type === 'gourmet')).toBe(false);
   }
+});
+
+const closed = (state: GameState) => {
+  if (state.phase !== 'closing') throw new Error(`마감이 아님: ${state.phase}`);
+  return state;
+};
+
+const withReputation = (state: GameState, reputation: number) => ({
+  ...state,
+  reputation,
+});
+
+/** 손님 한 명을 받거나 보내고 마감했을 때의 평판 */
+const afterOne = (
+  type: GuestType,
+  toppings: readonly Action[] | null,
+  brothMs = 1_600,
+) => {
+  const seated = withReputation(crowd(guest(type)), 60);
+  const done = toppings
+    ? run(
+        seated,
+        ...boil(11_000, 1_200),
+        ...pour(brothMs),
+        ...toppings,
+        serve(0),
+        { kind: 'stopSeating' },
+        tick(5_000),
+      )
+    : run(seated, { kind: 'stopSeating' }, tick(60_000));
+  return closed(done);
+};
+
+test('최고 +2, 좋음 +1, 아쉬움 -2, 화나서 떠남 -4이고 미식가는 두 배다', () => {
+  const all = [NEGI_ON, EGG_ON];
+  for (const [toppings, brothMs, outcome, points] of [
+    [all, 1_600, 'best', 2],
+    [[NEGI_ON], 1_600, 'good', 1],
+    [[], 2_300, 'poor', -2],
+    [null, 0, 'left', -4],
+  ] as const)
+    for (const [type, times] of [
+      ['normal', 1],
+      ['hurry', 1],
+      ['gourmet', 2],
+    ] as const) {
+      const done = afterOne(type, toppings, brothMs);
+      expect(done.reputation).toBe(60 + points * times);
+      expect(done.reputationBefore).toBe(60);
+      expect(done.reviews[outcome]).toEqual({
+        people: 1,
+        points: points * times,
+      });
+    }
+});
+
+/** 미식가가 차례로 온 밤을 모두 대접하거나 모두 그냥 보낸다 */
+const gourmetNight = (reputation: number, cook: boolean) => {
+  const start = open();
+  const state: GameState = {
+    ...start,
+    reputation,
+    phase: 'service',
+    night: {
+      ...night(start),
+      arrivals: Array.from({ length: 9 }, (_, i) => ({
+        at: 1_000 + Math.floor(i / 3) * 61_000,
+        guest: guest('gourmet'),
+      })),
+    },
+  };
+  return closed(cook ? serveAll(state).state : run(state, tick(250_000)));
+};
+
+test('평판은 하루에 30점까지만 오르내린다', () => {
+  const down = gourmetNight(90, false);
+  expect(down.reviews.left).toEqual({ people: 9, points: -72 });
+  expect(down.reputation).toBe(60);
+  const up = gourmetNight(60, true);
+  expect(up.reviews.best.points).toBeGreaterThan(30);
+  expect(up.reputation).toBe(90);
+});
+
+test('평판은 0점 아래로도 150점 위로도 가지 않는다', () => {
+  expect(gourmetNight(10, false).reputation).toBe(0);
+  expect(gourmetNight(140, true).reputation).toBe(150);
+});
+
+test('다음 날 손님은 평판 30점마다 8, 10, 12, 15, 17명이고 첫날은 늘 6명이다', () => {
+  const guestsWith = (day: number, reputation: number) =>
+    night(run({ ...prepared(), day, reputation }, { kind: 'openShop' }))
+      .arrivals.length;
+  for (const [reputation, count] of [
+    [0, 8],
+    [29, 8],
+    [30, 10],
+    [59, 10],
+    [60, 12],
+    [89, 12],
+    [90, 15],
+    [119, 15],
+    [120, 17],
+    [150, 17],
+  ] as const) {
+    expect(guestsWith(2, reputation)).toBe(count);
+    expect(guestsWith(1, reputation)).toBe(6);
+  }
+  const next = run(gourmetNight(0, true), { kind: 'startNextDay' });
+  expect(next.reputation).toBe(30);
+  expect(
+    night(run(next, buy({ bone: 1 }), BOIL, { kind: 'openShop' })).arrivals,
+  ).toHaveLength(10);
+});
+
+test('미식가의 비율은 평판 단계에 따라 10%에서 30%까지 커진다', () => {
+  for (const [reputation, share] of [
+    [0, 0.1],
+    [30, 0.15],
+    [60, 0.2],
+    [90, 0.25],
+    [120, 0.3],
+  ] as const) {
+    const guests = Array.from(
+      { length: 500 },
+      (_, seed) =>
+        night(
+          run({ ...prepared(seed), day: 4, reputation }, { kind: 'openShop' }),
+        ).arrivals,
+    ).flat();
+    const gourmets = guests.filter(({ guest }) => guest.type === 'gourmet');
+    expect(gourmets.length / guests.length).toBeCloseTo(share, 1);
+  }
+});
+
+test('낮의 자동 주문은 평판에 맞는 손님 수만큼 채운다', () => {
+  const morning = {
+    ...newCampaign(SEED),
+    day: 2,
+    money: 100_000,
+    reputation: 120,
+  };
+  expect(suggestOrder(morning).order).toEqual({
+    noodle: 4,
+    negi: 1,
+    egg: 2,
+    bone: 2,
+  });
+});
+
+test('줄에서 떠나거나 지나간 손님은 평판을 깎지 않고 놓친 손님이 된다', () => {
+  const state = withReputation(full(), 60);
+  expect(night(state).missed).toBe(1);
+  expect(night(run(state, tick(30_000))).missed).toBe(3);
+  const done = closed(run(state, tick(60_000), { kind: 'stopSeating' }));
+  expect(done).toMatchObject({ missed: 3, reputationBefore: 60 });
+  expect(done.reviews.left.people).toBe(3);
+  expect(done.reputation).toBe(48);
+});
+
+test('마지막 주문에 돌려보낸 줄 손님은 놓친 손님이 아니다', () => {
+  const done = run(full(), { kind: 'stopSeating' }, tick(60_000));
+  expect(closed(done).missed).toBe(1);
+});
+
+test('품절 때문에 빈자리에 앉지 못한 손님은 놓친 손님이 아니고 평판도 그대로다', () => {
+  const start = open();
+  const dry: GameState = {
+    ...start,
+    reputation: 60,
+    stock: { ...start.stock, noodle: 0 },
+    phase: 'service',
+    night: { ...night(start), arrivals: [{ at: 1_000, guest: NORMAL }] },
+  };
+  expect(closed(run(dry, tick(200_000)))).toMatchObject({
+    missed: 0,
+    reputation: 60,
+  });
+});
+
+test('정산은 번 돈 장부터 보고 장을 넘길 수 있다', () => {
+  const closing = run(open(), { kind: 'stopSeating' });
+  expect(closed(closing).page).toBe('money');
+  expect(reduce(closing, { kind: 'turnPage', page: 'money' })).toBe(closing);
+  const turned = run(closing, { kind: 'turnPage', page: 'reputation' });
+  expect(closed(turned).page).toBe('reputation');
+  const service = open();
+  expect(reduce(service, { kind: 'turnPage', page: 'money' })).toBe(service);
 });

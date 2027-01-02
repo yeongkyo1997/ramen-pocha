@@ -1,7 +1,7 @@
 import { brothAhead, type Pot } from './pot';
+import { guestsPerNight } from './reputation';
 import {
   BUNDLES,
-  guestsPerNight,
   type Ingredient,
   POT_SERVINGS,
   SOY_RAMEN,
@@ -47,16 +47,18 @@ const servingsPerBundle = (item: Ingredient) =>
 
 export function suggestOrder({
   day,
+  reputation,
   money,
   stock,
   pot,
 }: {
   readonly day: number;
+  readonly reputation: number;
   readonly money: number;
   readonly stock: Stock;
   readonly pot: Pot;
 }): { readonly order: Order; readonly short: boolean } {
-  const guests = guestsPerNight(day);
+  const guests = guestsPerNight(day, reputation);
   const order = { ...NO_ORDER };
   const ready = (item: Ingredient) =>
     servings[item](stock, pot) + order[item] * servingsPerBundle(item);
