@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export type StreetLook = { readonly lamps: number };
+export type StreetLook = {
+  readonly lamps: number;
+  readonly puddles: boolean;
+};
 
 type Sign = {
   readonly text: string;
@@ -116,6 +119,22 @@ const SIDES: readonly Side[] = [
   },
 ];
 
+const GROUND_M = 40;
+const COBBLE_TILE_M = 1.6;
+const NEAR_PUDDLES = [
+  [0.95, 1.75, 0.55],
+  [-0.35, 1.7, 0.45],
+  [-1.5, 0.9, 0.55],
+  [1.7, 0.3, 0.6],
+  [0.3, 2.5, 0.7],
+  [-1.9, 2.4, 0.6],
+  [2.2, -0.9, 0.5],
+  [1.9, -1.4, 0.7],
+  [-2.2, -0.8, 0.6],
+  [1.5, 1.6, 0.6],
+  [-1.2, 2.9, 0.7],
+] as const;
+
 const ATLAS = { width: 1024, height: 512, columns: 5, cell: [200, 150] };
 const PX_PER_M = 150;
 
@@ -177,6 +196,94 @@ function createAtlas() {
   return atlas;
 }
 
+function createCobbles() {
+  const size = 512;
+  const { canvas, context } = canvas2d(size, size);
+  context.fillStyle = '#2e2e36';
+  context.fillRect(0, 0, size, size);
+  const stone = size / 8;
+  const noise = seeded(11);
+  for (let row = 0; row < 8; row++)
+    for (let column = -1; column < 8; column++) {
+      const shade = 70 + Math.floor(noise() * 16);
+      context.fillStyle = `rgb(${shade}, ${shade}, ${shade + 9})`;
+      context.beginPath();
+      context.roundRect(
+        column * stone + (row % 2) * (stone / 2) + 3,
+        row * stone + 3,
+        stone - 6,
+        stone - 6,
+        14,
+      );
+      context.fill();
+    }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.setScalar(GROUND_M / COBBLE_TILE_M);
+  map.anisotropy = 8;
+  return map;
+}
+
+// 검을수록 젖은 자리다. alphaMap이 되어 바닥 아래의 빛줄기를 비춘다.
+function createPuddles() {
+  const size = 1024;
+  const { canvas, context } = canvas2d(size, size);
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, size, size);
+  const perMeter = size / GROUND_M;
+  const noise = seeded(5);
+  const spots: (readonly [x: number, z: number, radius: number])[] = [
+    ...NEAR_PUDDLES,
+    ...Array.from(
+      { length: 40 },
+      () =>
+        [
+          (noise() - 0.5) * 14,
+          (noise() - 0.5) * 11 + 1,
+          0.3 + noise() * 0.5,
+        ] as const,
+    ),
+  ];
+  for (const [x, z, radius] of spots)
+    for (let i = 0; i < 4; i++) {
+      const r = radius * (0.5 + noise() * 0.5) * perMeter;
+      context.save();
+      context.translate(
+        (x + GROUND_M / 2 + (noise() - 0.5) * radius * 1.4) * perMeter,
+        (z + GROUND_M / 2 + (noise() - 0.5) * radius * 0.6) * perMeter,
+      );
+      context.scale(1, 0.6);
+      const fade = context.createRadialGradient(0, 0, r * 0.55, 0, 0, r);
+      fade.addColorStop(0, 'rgba(0, 0, 0, 0.6)');
+      fade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      context.fillStyle = fade;
+      context.beginPath();
+      context.arc(0, 0, r, 0, 2 * Math.PI);
+      context.fill();
+      context.restore();
+    }
+  return new THREE.CanvasTexture(canvas);
+}
+
+function createMist() {
+  const { canvas, context } = canvas2d(64, 64);
+  const fade = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fade.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+  fade.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  context.fillStyle = fade;
+  context.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
+}
+
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 48271) % 2147483647;
+    return state / 2147483647;
+  };
+}
+
 function painted(geometry: THREE.BufferGeometry, color: number) {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;
   const count = flat.getAttribute('position').count;
@@ -196,6 +303,27 @@ const box = ([width, height, depth]: Size, [x, y, z]: Spot) =>
 function createKit() {
   const lit: THREE.BufferGeometry[] = [];
   const glow: THREE.BufferGeometry[] = [];
+  const streaks: THREE.BufferGeometry[] = [];
+
+  // 반사는 계산하지 않는다. 빛의 번진 줄기를 바닥 아래에 뒤집어 둔다.
+  const reflect = (
+    [width, height]: readonly [number, number],
+    [x, y, z]: Spot,
+    color: number,
+  ) => {
+    if (width * height <= 0.03) return;
+    const length = y + height / 2 + 0.7;
+    streaks.push(
+      painted(
+        new THREE.PlaneGeometry(width * 1.7, length).translate(
+          x,
+          -length / 2,
+          z + 0.05,
+        ),
+        color,
+      ),
+    );
+  };
 
   const solid = (geometry: THREE.BufferGeometry, color: number) => {
     geometry.deleteAttribute('uv');
@@ -211,13 +339,14 @@ function createKit() {
   return {
     lit,
     glow,
+    streaks,
     solid,
-    shine,
     box(size: Size, at: Spot, color: number) {
       solid(box(size, at), color);
     },
     lamp(size: Size, at: Spot, color: number) {
       shine(box(size, at), color);
+      reflect([size[0], size[1]], at, color);
     },
     sign(sign: Sign, [x, y, z]: Spot) {
       const [width, height] = signSize(sign);
@@ -231,6 +360,7 @@ function createKit() {
           1 - (py + (1 - uv.getY(i)) * ph) / ATLAS.height,
         );
       glow.push(painted(plane, 0xffffff));
+      reflect([width, height], [x, y, z], new THREE.Color(sign.bg).getHex());
     },
   };
 }
@@ -411,20 +541,43 @@ export function createStreet() {
     map: createAtlas(),
     vertexColors: true,
   });
+  const streak = new THREE.MeshBasicMaterial({
+    map: createMist(),
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(GROUND_M, GROUND_M),
+    new THREE.MeshStandardMaterial({
+      map: createCobbles(),
+      alphaMap: createPuddles(),
+      transparent: true,
+      roughness: 0.8,
+    }),
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.renderOrder = -1;
+  root.add(ground);
 
   const sides = SIDES.map((side) => {
     const kit = buildSide(side);
     const group = new THREE.Group();
     group.position.z = side.z;
     group.rotation.y = side.turn;
+    const reflection = new THREE.Mesh(mergeGeometries(kit.streaks), streak);
+    reflection.renderOrder = -2;
     group.add(
       new THREE.Mesh(mergeGeometries(kit.lit), lit),
       new THREE.Mesh(mergeGeometries(kit.glow), glow),
+      reflection,
     );
     root.add(group);
     group.updateMatrixWorld(true);
     return {
       group,
+      reflection,
       z: side.z,
       facing: Math.cos(side.turn),
       bounds: new THREE.Box3().setFromObject(group),
@@ -436,8 +589,14 @@ export function createStreet() {
 
   return {
     root,
-    show({ lamps }: StreetLook) {
+    show({ lamps, puddles }: StreetLook) {
       glow.color.setScalar(lamps);
+      streak.color.setScalar(lamps);
+      for (const { reflection } of sides) reflection.visible = puddles;
+      if (ground.material.transparent !== puddles) {
+        ground.material.transparent = puddles;
+        ground.material.needsUpdate = true;
+      }
     },
     applyAfterView(camera: THREE.Camera) {
       view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

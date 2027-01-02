@@ -28,11 +28,46 @@ type Light = StreetLook & {
 type Scene = Phase | 'title';
 
 const lighting: Record<Scene, Light> = {
-  title: { sky: 0x12141f, ambient: 0.7, sun: 0.25, glow: 1, lamps: 1 },
-  prep: { sky: 0xd98a5b, ambient: 2.2, sun: 2.4, glow: 0, lamps: 0.6 },
-  service: { sky: 0x12141f, ambient: 0.7, sun: 0.25, glow: 1, lamps: 1 },
-  closing: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35, lamps: 0.4 },
-  ending: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35, lamps: 0.4 },
+  title: {
+    sky: 0x12141f,
+    ambient: 0.7,
+    sun: 0.25,
+    glow: 1,
+    lamps: 1,
+    puddles: true,
+  },
+  prep: {
+    sky: 0xd98a5b,
+    ambient: 2.2,
+    sun: 2.4,
+    glow: 0,
+    lamps: 0.6,
+    puddles: false,
+  },
+  service: {
+    sky: 0x12141f,
+    ambient: 0.7,
+    sun: 0.25,
+    glow: 1,
+    lamps: 1,
+    puddles: true,
+  },
+  closing: {
+    sky: 0x0b0c14,
+    ambient: 0.5,
+    sun: 0.15,
+    glow: 0.35,
+    lamps: 0.4,
+    puddles: true,
+  },
+  ending: {
+    sky: 0x0b0c14,
+    ambient: 0.5,
+    sun: 0.15,
+    glow: 0.35,
+    lamps: 0.4,
+    puddles: true,
+  },
 };
 
 type Street = Exclude<View, 'board'>;
@@ -123,18 +158,13 @@ export function createStage(
   const ambient = new THREE.HemisphereLight(0xffe9d2, 0x5a5468);
   const sun = new THREE.DirectionalLight(0xffd0a0);
   sun.position.set(-3, 5, 4);
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(20, 48),
-    new THREE.MeshStandardMaterial({ color: 0x4a4a55, roughness: 1 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
   const street = createStreet();
   const guests = createGuests();
   const upgrades = createUpgrades(pocha.root);
   const cookware = createCookware(pocha.root, upgrades.third);
   const burners = createBurners(pocha.root);
   const boiling = BROTHS.map((broth) => ({ broth, ...createBoiling(broth) }));
-  scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
+  scene.add(ambient, sun, pocha.root, guests.root, cookware.root);
   scene.add(
     street.root,
     burners.root,
