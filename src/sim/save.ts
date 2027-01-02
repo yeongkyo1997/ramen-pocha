@@ -14,10 +14,20 @@ import {
   type Seat,
 } from './game';
 import type { Guest, Request, Visitor } from './guests';
-import type { Basket, Bowl, Hold, Kitchen, Noodle, Said } from './kitchen';
-import type { Pot } from './pot';
+import type {
+  Basket,
+  Bowl,
+  Broth,
+  Hold,
+  Kitchen,
+  Noodle,
+  Reboil,
+  Said,
+} from './kitchen';
+import type { Pot, Pots } from './pot';
 import type { Reviews } from './reputation';
 import {
+  type BrothId,
   type MenuId,
   type Quality,
   type ShopId,
@@ -64,7 +74,16 @@ const pot: Schema<Pot> = nullable(
   }),
 );
 
-const menu = words<MenuId>({ soy: true, negiRamen: true });
+const pots: Schema<Pots> = object({ soy: pot, pork: pot });
+const brothId = words<BrothId>({ soy: true, pork: true });
+
+const menu = words<MenuId>({
+  soy: true,
+  negiRamen: true,
+  tonkotsu: true,
+  chashu: true,
+  moodeum: true,
+});
 const shopItem = words<ShopId>({
   negiRamen: true,
   tonkotsu: true,
@@ -87,7 +106,7 @@ const progressShape: { readonly [K in keyof Progress]: Schema<Progress[K]> } = {
   reputation: number,
   rng: number,
   stock,
-  pot,
+  pots,
   quality,
   best: object({
     negi: nullable(number),
@@ -190,10 +209,14 @@ const seat: Schema<Seat> = nullable(
 );
 
 const noodle: Schema<Noodle> = object({ boiledMs: number, drainMs: number });
+const broth: Schema<Broth> = object({
+  kind: brothId,
+  ms: number,
+  quality: number,
+});
 const bowl: Schema<Bowl> = object({
   noodle: nullable(noodle),
-  brothMs: number,
-  brothQuality: number,
+  broth: nullable(broth),
   toppings: object({ negi: number, egg: number, chashu: number }),
   undo: nullable(topping),
 });
@@ -210,6 +233,7 @@ const hold: Schema<Hold> = nullable(
     }),
     pour: object({
       kind: words({ pour: true }),
+      broth: brothId,
       seat: seatIndex,
       since: number,
     }),
@@ -231,7 +255,13 @@ const kitchen: Schema<Kitchen> = object({
 });
 
 const sales: Schema<Sales> = object({
-  bowls: object({ soy: number, negiRamen: number }),
+  bowls: object({
+    soy: number,
+    negiRamen: number,
+    tonkotsu: number,
+    chashu: number,
+    moodeum: number,
+  }),
   extra: number,
   bestTips: number,
   fastTips: number,
@@ -247,6 +277,9 @@ const reviews: Schema<Reviews> = object({
 const arrival: Schema<Arrival> = object({ at: number, guest: visitor });
 const inLine: Schema<InLine> = object({ guest: visitor, leavesAt: number });
 
+const reboil: Schema<Reboil> = nullable(
+  object<NonNullable<Reboil>>({ readyAt: number }),
+);
 const night: Schema<Night> = object({
   elapsed: number,
   arrivals: array(arrival),
@@ -258,19 +291,20 @@ const night: Schema<Night> = object({
   reviews,
   missed: number,
   kitchen,
-  reboil: nullable(object({ readyAt: number })),
+  reboils: object({ soy: reboil, pork: reboil }),
   soldOut: boolean,
 });
 
-const discarded: Schema<Discarded> = object({
-  item: words({
-    noodle: true,
-    cutNegi: true,
-    cutEgg: true,
-    cutChashu: true,
-    broth: true,
+const discarded: Schema<Discarded> = tagged('item', {
+  noodle: object({ item: words({ noodle: true }), amount: number }),
+  cutNegi: object({ item: words({ cutNegi: true }), amount: number }),
+  cutEgg: object({ item: words({ cutEgg: true }), amount: number }),
+  cutChashu: object({ item: words({ cutChashu: true }), amount: number }),
+  broth: object({
+    item: words({ broth: true }),
+    broth: brothId,
+    amount: number,
   }),
-  amount: number,
 });
 const payment = nullable(object({ due: number, paid: number }));
 
@@ -330,7 +364,7 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-/** 1판에는 레시피가, 2판까지는 차슈가 없었다. */
+/** 1판에는 레시피가, 2판까지는 차슈와 돼지뼈 솥이 없었다. */
 function upgradeMorning(version: unknown, morning: unknown) {
   if ((version !== 1 && version !== 2) || !isRecord(morning)) return morning;
   const { stock, quality, best } = morning;
@@ -338,6 +372,7 @@ function upgradeMorning(version: unknown, morning: unknown) {
   const bought = SUPPLIERS.wholesale.quality;
   return {
     ...(version === 1 ? { owned: [], menus: ['soy'], debut: [] } : {}),
+    pots: { soy: morning.pot, pork: null },
     ...morning,
     stock: { chashu: 0, cutChashu: 0, ...stock },
     quality: { chashu: bought, cutChashu: bought, ...quality },

@@ -15,7 +15,7 @@ import {
   startCut,
 } from './helpers';
 
-const stocked = (chashu = 1) => run(newCampaign(SEED), buy({ chashu: chashu }));
+const stocked = (chashu = 1) => run(newCampaign(SEED), buy({ chashu }));
 const cutting = (chashu = 1) => run(stocked(chashu), startCut('chashu'));
 
 test('차슈는 12개 한 묶음 13,000원이고 시장에서는 1.25배에 좋은 품질이다', () => {

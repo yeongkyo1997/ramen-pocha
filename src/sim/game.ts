@@ -34,7 +34,7 @@ import {
   type Kitchen,
   pressBasket,
   pressPot,
-  type Reboil,
+  type Reboils,
   releaseBasket,
   releaseOnPause,
   releasePot,
@@ -42,8 +42,9 @@ import {
   type Station,
   selectBowl,
   servingsLeft,
+  wrongBroth,
 } from './kitchen';
-import { newPot, type Pot, simmer } from './pot';
+import { mapPots, NO_POTS, newPot, type Pots, simmerPots } from './pot';
 import {
   guestsPerNight,
   NO_REVIEWS,
@@ -55,6 +56,8 @@ import { nextRandom } from './rng';
 import { withoutFloatError } from './round';
 import {
   ARRIVAL_WEIGHTS,
+  BROTHS,
+  type BrothId,
   BUNDLES,
   CUT,
   DELEGATE_LEAST,
@@ -81,6 +84,7 @@ import {
   type Topping,
 } from './rules';
 import {
+  brothsOf,
   costOf,
   inShopOrder,
   ownedMenus,
@@ -127,7 +131,10 @@ export type Sales = {
 };
 
 export const NO_SALES: Sales = {
-  bowls: { soy: 0, negiRamen: 0 },
+  bowls: Object.fromEntries(MENU_IDS.map((menu) => [menu, 0])) as Record<
+    MenuId,
+    number
+  >,
   extra: 0,
   bestTips: 0,
   fastTips: 0,
@@ -150,7 +157,7 @@ export type Night = {
   readonly reviews: Reviews;
   readonly missed: number;
   readonly kitchen: Kitchen;
-  readonly reboil: Reboil;
+  readonly reboils: Reboils;
   readonly soldOut: boolean;
 };
 
@@ -167,7 +174,7 @@ export type Progress = {
   readonly reputation: number;
   readonly rng: number;
   readonly stock: Stock;
-  readonly pot: Pot;
+  readonly pots: Pots;
   readonly quality: Quality;
   readonly best: Readonly<Record<Topping, number | null>>;
   readonly owned: readonly ShopId[];
@@ -234,12 +241,12 @@ export type Action =
       readonly to: Point;
       readonly ms: number;
     }
-  | { readonly kind: 'boilBroth' }
+  | { readonly kind: 'boilBroth'; readonly broth: BrothId }
   | { readonly kind: 'openShop' }
   | { readonly kind: 'tick'; readonly ms: number }
   | { readonly kind: 'pressBasket'; readonly basket: BasketIndex }
   | { readonly kind: 'releaseBasket'; readonly basket: BasketIndex }
-  | { readonly kind: 'pressPot' }
+  | { readonly kind: 'pressPot'; readonly broth: BrothId }
   | { readonly kind: 'releasePot' }
   | { readonly kind: 'selectBowl'; readonly seat: SeatIndex }
   | { readonly kind: 'emptyBowl'; readonly seat: SeatIndex }
@@ -274,7 +281,7 @@ const progressOf = ({
   reputation,
   rng,
   stock,
-  pot,
+  pots,
   quality,
   best,
   owned,
@@ -289,7 +296,7 @@ const progressOf = ({
   reputation,
   rng,
   stock,
-  pot,
+  pots,
   quality,
   best,
   owned,
@@ -321,7 +328,7 @@ export const newCampaign = (seed: number): GameState =>
     reputation: 0,
     rng: seed >>> 0,
     stock: EMPTY_STOCK,
-    pot: null,
+    pots: NO_POTS,
     quality: STARTING_QUALITY,
     best: { negi: null, egg: null, chashu: null },
     owned: [],
@@ -369,7 +376,7 @@ export function reduce(state: GameState, action: Action): GameState {
           )
         : state;
     case 'boilBroth':
-      return isIdle(state) ? boilBroth(state) : state;
+      return isIdle(state) ? boilBroth(state, action.broth) : state;
     case 'openShop':
       return isIdle(state) ? openShop(state) : state;
     case 'tick':
@@ -387,7 +394,9 @@ export function reduce(state: GameState, action: Action): GameState {
           )
         : state;
     case 'pressPot':
-      return isRunning(state) ? cookAndSettle(state, pressPot) : state;
+      return isRunning(state) && brothsOf(state.owned).includes(action.broth)
+        ? cookAndSettle(state, (at, now) => pressPot(at, action.broth, now))
+        : state;
     case 'releasePot':
       return isRunning(state) ? cookAndSettle(state, releasePot) : state;
     case 'selectBowl':
@@ -463,7 +472,7 @@ function buy(state: Prep, from: SupplierId, order: Order): GameState {
     ...delivered(state, order, from),
     money: state.money - cost,
     slots: state.slots - supplier.slots,
-    pot: simmer(state.pot, supplier.slots),
+    pots: simmerPots(state.pots, supplier.slots),
   };
 }
 
@@ -490,7 +499,7 @@ function togglePick(state: Closing, item: ShopId): Closing {
 }
 
 function startNextDay(state: Closing): GameState {
-  const { picked, owned, menus, debut, money, pot, day } = state;
+  const { picked, owned, menus, debut, money, pots, day } = state;
   const bought = recipesIn(picked);
   return dayStart({
     ...progressOf(state),
@@ -498,7 +507,7 @@ function startNextDay(state: Closing): GameState {
     owned: inShopOrder([...owned, ...picked]),
     menus: withMenus(menus, bought),
     debut: withMenus(debut, bought),
-    pot: pot && { ...pot, lit: false },
+    pots: mapPots(pots, (pot) => pot && { ...pot, lit: false }),
     day: day + 1,
   });
 }
@@ -533,13 +542,13 @@ function delivered(
 }
 
 function startCut(state: Prep, ingredient: Topping): Prep {
-  const { slots, stock, pot } = state;
+  const { slots, stock, pots } = state;
   const count = Math.min(stock[ingredient], BUNDLES[ingredient].amount);
   if (slots === 0 || count === 0) return state;
   return {
     ...state,
     slots: slots - 1,
-    pot: simmer(pot, 1),
+    pots: simmerPots(pots, 1),
     stock: { ...stock, [ingredient]: stock[ingredient] - count },
     cutting: newCutting(ingredient, count),
     said: null,
@@ -598,29 +607,33 @@ function delegateCut(state: Prep, ingredient: Topping): GameState {
   };
 }
 
-function boilBroth(state: Prep): GameState {
-  const { slots, stock } = state;
-  if (slots === 0 || stock.bone === 0) return state;
+function boilBroth(state: Prep, broth: BrothId): GameState {
+  const { slots, stock, pots, owned } = state;
+  if (slots === 0 || stock.bone === 0 || !brothsOf(owned).includes(broth))
+    return state;
   return {
     ...state,
     slots: slots - 1,
     stock: { ...stock, bone: stock.bone - 1 },
-    pot: newPot(true, state.quality.bone),
+    pots: {
+      ...simmerPots(pots, 1),
+      [broth]: newPot(true, state.quality.bone),
+    },
   };
 }
 
 function openShop(state: Prep): GameState {
   const { rng, stock, slots } = state;
-  const pot = simmer(state.pot, slots);
-  if (sellable(stock, pot, state.menus) === 0)
+  const pots = simmerPots(state.pots, slots);
+  if (sellable(stock, pots, state.menus) === 0)
     return closing(
-      { ...campaignOf(state), pot },
+      { ...campaignOf(state), pots },
       { sales: NO_SALES, reviews: NO_REVIEWS, missed: 0, soldOut: true },
     );
   const [arrivals, next] = drawArrivals(state, rng);
   return {
     ...campaignOf(state),
-    pot,
+    pots,
     rng: next,
     phase: 'service',
     night: {
@@ -634,7 +647,7 @@ function openShop(state: Prep): GameState {
       reviews: NO_REVIEWS,
       missed: 0,
       kitchen: EMPTY_KITCHEN,
-      reboil: null,
+      reboils: { soy: null, pork: null },
       soldOut: false,
     },
   };
@@ -672,13 +685,15 @@ function drawArrivals(campaign: Campaign, rng: number): [Arrival[], number] {
 function tick(state: Service, ms: number): GameState {
   const target = state.night.elapsed + ms;
   const end = nightMs(state.day);
-  let { night, money, pot } = state;
+  let { night, money, pots } = state;
   for (;;) {
     const at = Math.min(
       night.lastCall ? Number.POSITIVE_INFINITY : end,
       night.arrivals[0]?.at ?? Number.POSITIVE_INFINITY,
       ...night.line.map((waiting) => waiting.leavesAt),
-      night.reboil?.readyAt ?? Number.POSITIVE_INFINITY,
+      ...BROTHS.map(
+        (broth) => night.reboils[broth]?.readyAt ?? Number.POSITIVE_INFINITY,
+      ),
       ...night.seats.map((seat) => seat?.leavesAt ?? Number.POSITIVE_INFINITY),
     );
     if (at > target) break;
@@ -703,17 +718,18 @@ function tick(state: Service, ms: number): GameState {
       missed: night.missed + night.line.length - line.length,
     };
 
-    if (night.reboil?.readyAt === at) {
-      pot = newPot(false, state.quality.bone);
-      night = { ...night, reboil: null };
+    for (const broth of BROTHS) {
+      if (night.reboils[broth]?.readyAt !== at) continue;
+      pots = { ...pots, [broth]: newPot(false, state.quality.bone) };
+      night = { ...night, reboils: { ...night.reboils, [broth]: null } };
     }
     if (!night.lastCall && at >= end) night = lastCall(night);
-    night = seatLine(night, stationOf({ ...state, pot }, night), state);
+    night = seatLine(night, stationOf({ ...state, pots }, night), state);
     if (night.arrivals[0]?.at === at)
-      night = arrive(night, stationOf({ ...state, pot }, night), state);
-    if (isOver(night)) return close({ ...state, money, pot }, night);
+      night = arrive(night, stationOf({ ...state, pots }, night), state);
+    if (isOver(night)) return close({ ...state, money, pots }, night);
   }
-  return { ...state, money, pot, night: { ...night, elapsed: target } };
+  return { ...state, money, pots, night: { ...night, elapsed: target } };
 }
 
 const sold = (sales: Sales, menu: MenuId, price: number, tip: Tip): Sales => ({
@@ -724,13 +740,17 @@ const sold = (sales: Sales, menu: MenuId, price: number, tip: Tip): Sales => ({
 });
 
 const stationOf = (
-  { stock, pot }: Campaign,
-  { kitchen, reboil }: Night,
-): Station => ({ kitchen, stock, pot, reboil });
+  { stock, pots }: Campaign,
+  { kitchen, reboils }: Night,
+): Station => ({ kitchen, stock, pots, reboils });
 
-const freeSeat = ({ seats }: Night, station: Station) =>
+const canFill = (station: Station, seat: SeatIndex, menu: MenuId) =>
+  canStillFill(station, seat, MENUS[menu].broth);
+
+const freeSeat = ({ seats }: Night, station: Station, { menus }: Today) =>
   ([0, 1, 2] as const).find(
-    (index) => !seats[index] && canStillFill(station, index),
+    (index) =>
+      !seats[index] && menus.some((menu) => canFill(station, index, menu)),
   );
 
 /** 추가할 토핑이 앉아 기다리는 손님들 몫까지 모자라면 요청을 뺀다. */
@@ -758,10 +778,11 @@ function sit(
   station: Station,
   { menus, debut }: Today,
 ): Night {
-  const available = menus.filter((menu) => servingsLeft(station, menu) > 0);
+  const fillable = menus.filter((menu) => canFill(station, free, menu));
+  const available = fillable.filter((menu) => servingsLeft(station, menu) > 0);
   const menu = chooseMenu(
     visitor.pick,
-    available.length ? available : menus,
+    available.length ? available : fillable,
     debut,
   );
   const patience = GUESTS[visitor.type].patienceMs;
@@ -783,7 +804,7 @@ function sit(
 
 function seatLine(night: Night, station: Station, today: Today): Night {
   const [first, ...line] = night.line;
-  const free = freeSeat(night, station);
+  const free = freeSeat(night, station, today);
   if (!first || free === undefined) return night;
   const seated = sit({ ...night, line }, free, first.guest, station, today);
   return seatLine(seated, { ...station, kitchen: seated.kitchen }, today);
@@ -793,7 +814,7 @@ function arrive(night: Night, station: Station, today: Today): Night {
   const [arrival, ...arrivals] = night.arrivals;
   if (!arrival) return night;
   const rest = { ...night, arrivals };
-  const free = freeSeat(night, station);
+  const free = freeSeat(night, station, today);
   if (free !== undefined) return sit(rest, free, arrival.guest, station, today);
   if (night.seats.some((seat) => !seat)) return rest;
   if (night.line.length >= LINE_LENGTH)
@@ -811,15 +832,17 @@ function cookAndSettle(
   const after = change(before, night.elapsed);
   if (after === before) return state;
   return settle(
-    { ...state, stock: after.stock, pot: after.pot },
-    { ...night, kitchen: after.kitchen, reboil: after.reboil },
+    { ...state, stock: after.stock, pots: after.pots },
+    { ...night, kitchen: after.kitchen, reboils: after.reboils },
   );
 }
 
 function settle(state: Service, night: Night): GameState {
   const station = stationOf(state, night);
   const seats = mapSeats(night.seats, (seat, index) =>
-    seat?.kind === 'waiting' && !canStillFill(station, index) ? null : seat,
+    seat?.kind === 'waiting' && !canFill(station, index, seat.guest.menu)
+      ? null
+      : seat,
   );
   const { selected } = night.kitchen;
   const left = selected !== null && night.seats[selected] && !seats[selected];
@@ -845,6 +868,7 @@ function serve(state: Service, index: SeatIndex): GameState {
   const waiting = night.seats[index];
   if (waiting?.kind !== 'waiting' || !bowlReady(bowl)) return state;
   const { guest, leavesAt, patience } = waiting;
+  if (wrongBroth(bowl, guest.menu)) return state;
   const graded = gradeBowl(bowl, state.quality, orderOf(guest));
   const fast = leavesAt - night.elapsed > patience / 2;
   const eating = {
@@ -907,7 +931,7 @@ function closing(campaign: Campaign, report: Report): GameState {
     reputation,
     stock,
     quality,
-    pot,
+    pots,
   } = campaign;
   const creditPaid = Math.min(money, credit);
   const due = dueOn(day, repaid);
@@ -915,7 +939,7 @@ function closing(campaign: Campaign, report: Report): GameState {
   return {
     ...campaignOf(campaign),
     ...report,
-    ...passNight(stock, quality, pot),
+    ...passNight(stock, quality, pots),
     money: money - creditPaid - paid,
     repaid: repaid + paid,
     credit: credit - creditPaid,
@@ -935,13 +959,15 @@ function closing(campaign: Campaign, report: Report): GameState {
 
 const close = (
   campaign: Campaign,
-  { sales, reviews, missed, soldOut, reboil }: Night,
+  { sales, reviews, missed, soldOut, reboils }: Night,
 ): GameState =>
   closing(
     {
       ...campaign,
       debut: campaign.debut.filter((menu) => !campaign.menus.includes(menu)),
-      pot: reboil ? newPot(false, campaign.quality.bone) : campaign.pot,
+      pots: mapPots(campaign.pots, (pot, broth) =>
+        reboils[broth] ? newPot(false, campaign.quality.bone) : pot,
+      ),
     },
     { sales, reviews, missed, soldOut },
   );

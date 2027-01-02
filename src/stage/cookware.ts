@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import type { Night } from '../sim/game';
 import { brothIncludingPour } from '../sim/kitchen';
-import { BROTH_MAX_MS, SIMMER, TOPPINGS, type Topping } from '../sim/rules';
+import {
+  BROTH_MAX_MS,
+  type BrothId,
+  SIMMER,
+  TOPPINGS,
+  type Topping,
+} from '../sim/rules';
 
 type Point = readonly [x: number, y: number, z: number];
 export type Box = readonly [min: Point, max: Point];
@@ -59,21 +65,36 @@ export const HIT_BOXES = {
       [x + 0.11, 0.85, BOWL_Z + 0.11],
     ],
   ),
-  pot: [
-    [-0.382, 0.93, 0.08],
-    [-0.044, 1.07, 0.38],
-  ] satisfies Box,
+  pots: {
+    soy: [
+      [-0.382, 0.93, 0.08],
+      [-0.044, 1.07, 0.38],
+    ],
+    pork: [
+      [-0.73, 0.93, 0.08],
+      [-0.392, 1.07, 0.38],
+    ],
+  } satisfies Record<BrothId, Box>,
 };
 
-const SOUP_TOP: Point = [-0.213, 1.06, 0.23];
+const SOUP_TOP: Readonly<Record<BrothId, Point>> = {
+  soy: [-0.213, 1.06, 0.23],
+  pork: [-0.56, 1.06, 0.23],
+};
+/** 간장은 갈색, 돼지뼈는 뽀얗다. */
+const SOUP_COLOR: Readonly<Record<BrothId, number>> = {
+  soy: 0x8a4a1c,
+  pork: 0xf2e4c8,
+};
+const PORK_SOUP_RADIUS = 0.118;
 const BUBBLES = 12;
 const PUFFS = 9;
 const PUFF_RISE_MS = 2_400;
 
 /** 끓은 칸이 많을수록 김과 거품이 늘고, 밤에는 흐른 시간에 따라 움직인다. */
-export function createBoiling() {
+export function createBoiling(broth: BrothId) {
   const root = new THREE.Group();
-  root.position.set(...SOUP_TOP);
+  root.position.set(...SOUP_TOP[broth]);
   const froth = new THREE.MeshBasicMaterial({ color: 0xfffaec });
   const ball = new THREE.SphereGeometry(1, 8, 6);
   const bubbles = Array.from({ length: BUBBLES }, (_, i) => {
@@ -123,6 +144,40 @@ export function createBoiling() {
   };
 }
 
+/** 돼지뼈 솥을 사기 전에는 모델의 오른쪽 화구 그대로이고, 산 뒤에는 그 자리에 솥이 놓인다. */
+export function createPorkPot(pocha: THREE.Object3D) {
+  const node = (name: string) => {
+    const found = pocha.getObjectByName(name);
+    if (!found) throw new Error(`모델에 ${name} 노드가 없습니다.`);
+    return found;
+  };
+  const before = node('pot_left');
+  const center = (object: THREE.Object3D) =>
+    new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()).x;
+  const source = node('pot_right');
+  const pot = source.clone();
+  pot.position.x += center(before) - center(source);
+  const soup = new THREE.Mesh(
+    new THREE.CircleGeometry(PORK_SOUP_RADIUS, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: SOUP_COLOR.pork }),
+  );
+  soup.position.set(...SOUP_TOP.pork);
+  const root = new THREE.Group();
+  root.add(pot, soup);
+  let owned = false;
+
+  return {
+    root,
+    show(next: boolean) {
+      owned = next;
+    },
+    applyAfterView() {
+      root.visible = owned;
+      before.visible &&= !owned;
+    },
+  };
+}
+
 export function createCookware(pocha: THREE.Object3D) {
   const root = new THREE.Group();
   const china = new THREE.MeshStandardMaterial({
@@ -130,11 +185,18 @@ export function createCookware(pocha: THREE.Object3D) {
     side: THREE.DoubleSide,
   });
   const dough = new THREE.MeshStandardMaterial({ color: 0xf2cf6b });
-  const soup = new THREE.MeshStandardMaterial({
-    color: 0x8a4a1c,
-    transparent: true,
-    opacity: 0.8,
-  });
+  const soups = {
+    soy: new THREE.MeshStandardMaterial({
+      color: SOUP_COLOR.soy,
+      transparent: true,
+      opacity: 0.8,
+    }),
+    pork: new THREE.MeshStandardMaterial({
+      color: SOUP_COLOR.pork,
+      transparent: true,
+      opacity: 0.92,
+    }),
+  };
   const shell = new THREE.LatheGeometry(
     [
       [0, 0.004],
@@ -209,7 +271,10 @@ export function createCookware(pocha: THREE.Object3D) {
     noodle.rotation.x = Math.PI / 2;
     noodle.position.y = 0.032;
     noodle.scale.z = 0.6;
-    const broth = new THREE.Mesh(disc, soup);
+    const broth = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(
+      disc,
+      soups.soy,
+    );
     group.add(new THREE.Mesh(shell, china), noodle, broth);
     const toppings = TOPPINGS.map((topping) => ({
       topping,
@@ -264,6 +329,11 @@ export function createCookware(pocha: THREE.Object3D) {
         noodle.visible = Boolean(kitchen.bowls[index].noodle);
         const full = brothIncludingPour(kitchen, index, elapsed) / BROTH_MAX_MS;
         broth.visible = full > 0;
+        const { hold, bowls: filled } = kitchen;
+        const kind =
+          filled[index].broth?.kind ??
+          (hold?.kind === 'pour' && hold.seat === index ? hold.broth : 'soy');
+        broth.material = soups[kind];
         broth.position.y = 0.012 + 0.068 * full;
         broth.scale.setScalar(0.064 + 0.041 * full);
         const surface = Math.max(broth.position.y, TOPPING_MIN_Y);

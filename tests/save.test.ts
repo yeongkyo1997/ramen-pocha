@@ -44,12 +44,12 @@ const moments = (state: GameState): string[] => {
       state.discarded.length ? 'discarded' : '',
     ];
   if (state.phase !== 'service') return [state.phase];
-  const { seats, line, reboil, kitchen } = state.night;
+  const { seats, line, reboils, kitchen } = state.night;
   return [
     'service',
     seats.some((seat) => seat?.kind === 'eating') ? 'eating' : '',
     line.length ? 'line' : '',
-    reboil ? 'reboil' : '',
+    reboils.soy || reboils.pork ? 'reboil' : '',
     kitchen.hold?.kind ?? '',
   ];
 };

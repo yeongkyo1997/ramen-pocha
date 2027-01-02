@@ -64,13 +64,17 @@ export const CUT: Readonly<Record<Topping, `cut${Capitalize<Topping>}`>> = {
 
 export const TOPPINGS: readonly Topping[] = ['negi', 'egg', 'chashu'];
 
-export type MenuId = 'soy' | 'negiRamen';
+export type BrothId = 'soy' | 'pork';
+export const BROTHS: readonly BrothId[] = ['soy', 'pork'];
+
+export type MenuId = 'soy' | 'negiRamen' | 'tonkotsu' | 'chashu' | 'moodeum';
 
 export const MENUS: Readonly<
   Record<
     MenuId,
     {
       readonly price: number;
+      readonly broth: BrothId;
       readonly toppings: Readonly<Record<Topping, number>>;
       readonly without: Topping | null;
     }
@@ -78,13 +82,33 @@ export const MENUS: Readonly<
 > = {
   soy: {
     price: 8_000,
+    broth: 'soy',
     toppings: { negi: 1, egg: 1, chashu: 0 },
     without: 'negi',
   },
   negiRamen: {
     price: 9_500,
+    broth: 'soy',
     toppings: { negi: 2, egg: 1, chashu: 0 },
     without: null,
+  },
+  tonkotsu: {
+    price: 11_000,
+    broth: 'pork',
+    toppings: { negi: 1, egg: 0, chashu: 1 },
+    without: 'negi',
+  },
+  chashu: {
+    price: 14_000,
+    broth: 'pork',
+    toppings: { negi: 1, egg: 0, chashu: 2 },
+    without: 'negi',
+  },
+  moodeum: {
+    price: 13_000,
+    broth: 'pork',
+    toppings: { negi: 1, egg: 1, chashu: 1 },
+    without: 'negi',
   },
 };
 export const MENU_IDS = Object.keys(MENUS) as MenuId[];
@@ -106,9 +130,9 @@ export const SHOP: Readonly<
   Record<ShopId, { readonly price: number; readonly made: boolean }>
 > = {
   negiRamen: { price: 20_000, made: true },
-  tonkotsu: { price: 60_000, made: false },
-  chashu: { price: 80_000, made: false },
-  moodeum: { price: 60_000, made: false },
+  tonkotsu: { price: 60_000, made: true },
+  chashu: { price: 80_000, made: true },
+  moodeum: { price: 60_000, made: true },
   extraBasket: { price: 20_000, made: false },
   bigPot: { price: 30_000, made: false },
   noodleStand: { price: 30_000, made: false },

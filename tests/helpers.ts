@@ -7,7 +7,13 @@ import {
 } from '../src/sim/game';
 import { type Guest, orderOf } from '../src/sim/guests';
 import type { BasketIndex } from '../src/sim/kitchen';
-import { type SupplierId, TOPPINGS, type Topping } from '../src/sim/rules';
+import {
+  type BrothId,
+  MENUS,
+  type SupplierId,
+  TOPPINGS,
+  type Topping,
+} from '../src/sim/rules';
 import { NO_ORDER } from '../src/sim/stock';
 
 export const SEED = 29;
@@ -24,7 +30,11 @@ export const buy = (
   from,
   order: { ...NO_ORDER, ...order },
 });
-export const BOIL: Action = { kind: 'boilBroth' };
+export const boilPot = (broth: BrothId): Action => ({
+  kind: 'boilBroth',
+  broth,
+});
+export const BOIL = boilPot('soy');
 export const startCut = (ingredient: Topping): Action => ({
   kind: 'startCut',
   ingredient,
@@ -121,7 +131,9 @@ export function autoCook(state: GameState): [GameState, number] {
   }
   for (const seat of waiting) {
     const at = run(state, { kind: 'selectBowl', seat });
-    if (bowls[seat].brothMs === 0) return [run(at, { kind: 'pressPot' }), 0];
+    const guest = seats[seat];
+    if (guest?.kind === 'waiting' && !bowls[seat].broth)
+      return [run(at, pressPot(MENUS[guest.guest.menu].broth)), 0];
     const done = baskets.findIndex(
       (basket) => basket && elapsed - basket.droppedAt >= 11_000,
     ) as BasketIndex | -1;
@@ -164,7 +176,11 @@ export const lift = (basket: BasketIndex = 0): Action => ({
   kind: 'releaseBasket',
   basket,
 });
-export const POUR: Action = { kind: 'pressPot' };
+export const pressPot = (broth: BrothId): Action => ({
+  kind: 'pressPot',
+  broth,
+});
+export const POUR = pressPot('soy');
 export const STOP_POUR: Action = { kind: 'releasePot' };
 export const select = (seat: SeatIndex): Action => ({
   kind: 'selectBowl',
@@ -199,6 +215,14 @@ export const firstGuest = () => {
   return state;
 };
 
+export const FULL_POT = {
+  servings: 10,
+  boneQuality: 75,
+  simmered: 6,
+  lostOvernight: 0,
+  lit: true,
+};
+
 export const withPreppedStock = (state: GameState): GameState => ({
   ...state,
   quality: newCampaign(SEED).quality,
@@ -210,15 +234,9 @@ export const withPreppedStock = (state: GameState): GameState => ({
     bone: 9,
     cutNegi: 99,
     cutEgg: 99,
-    cutChashu: 0,
+    cutChashu: 99,
   },
-  pot: {
-    servings: 10,
-    boneQuality: 75,
-    simmered: 6,
-    lostOvernight: 0,
-    lit: true,
-  },
+  pots: { soy: FULL_POT, pork: FULL_POT },
 });
 
 export const nextDay = (state: GameState) =>

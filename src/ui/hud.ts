@@ -9,7 +9,7 @@ import {
 } from '../sim/game';
 import type { Grade, Reason } from '../sim/grade';
 import type { Request } from '../sim/guests';
-import { servingsLeft } from '../sim/kitchen';
+import { type Bowl, servingsLeft, wrongBroth } from '../sim/kitchen';
 import {
   GAME_HOUR_MS,
   GUESTS,
@@ -75,9 +75,15 @@ const NEWCOMER: Readonly<Record<GuestType, string>> = {
 };
 const NEWCOMER_MS = 12_000;
 
-function seatText(seat: NonNullable<Seat>) {
+function seatText(seat: NonNullable<Seat>, bowl: Bowl) {
   if (seat.kind === 'waiting')
-    return [MENU_NAME[seat.guest.menu], requestText(seat.guest.request), '내기']
+    return [
+      MENU_NAME[seat.guest.menu],
+      requestText(seat.guest.request),
+      wrongBroth(bowl, seat.guest.menu)
+        ? '육수가 달라요\n그릇을 비워요'
+        : '내기',
+    ]
       .filter(Boolean)
       .join('\n');
   const { grade, reason } = seat;
@@ -117,9 +123,9 @@ const timeOfDay = (state: GameState) => {
 };
 
 function notice(state: Extract<GameState, { phase: 'service' }>) {
-  const { day, night, stock, pot, menus } = state;
+  const { day, night, stock, pots, menus } = state;
   const out = menus.filter(
-    (menu) => servingsLeft({ ...night, stock, pot }, menu) === 0,
+    (menu) => servingsLeft({ ...night, stock, pots }, menu) === 0,
   );
   const named = (list: typeof menus) =>
     list.map((menu) => MENU_NAME[menu]).join(', ');
@@ -139,7 +145,7 @@ function notice(state: Extract<GameState, { phase: 'service' }>) {
 
 function openQuestion(state: GameState) {
   if (state.phase !== 'prep') return null;
-  return sellable(state.stock, state.pot, state.menus) === 0
+  return sellable(state.stock, state.pots, state.menus) === 0
     ? '팔 수 있는 라멘이 없어요.\n지금 열면 바로 마감해요.'
     : `아직 칸이 ${state.slots}개 남았어요.\n가게를 열까요?`;
 }
@@ -172,7 +178,7 @@ export function createGameHud(
       if (current.phase !== 'prep') return;
       if (
         current.slots > 0 ||
-        sellable(current.stock, current.pot, current.menus) === 0
+        sellable(current.stock, current.pots, current.menus) === 0
       )
         toggle('check');
       else dispatch({ kind: 'openShop' });
@@ -261,7 +267,7 @@ export function createGameHud(
         reduce(state, { kind: 'serve', seat: index as SeatIndex }) === state;
       node.classList.toggle('eating', seat?.kind === 'eating');
       if (!night || !seat) return;
-      setText(label, seatText(seat));
+      setText(label, seatText(seat, night.kitchen.bowls[index as SeatIndex]));
       patience.hidden = seat.kind !== 'waiting';
       if (seat.kind !== 'waiting') return;
       const left = (seat.leavesAt - night.elapsed) / seat.patience;

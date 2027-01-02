@@ -244,9 +244,17 @@ body {
   left: 0;
   width: max-content;
   font-size: 13px;
+  line-height: 15px;
+  text-align: center;
+  white-space: pre-line;
+  pointer-events: none;
 }
 
 #hud .panel .soup {
+  white-space: pre-line;
+}
+
+.info span {
   white-space: pre-line;
 }
 

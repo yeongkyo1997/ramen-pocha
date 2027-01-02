@@ -1,6 +1,7 @@
-import { type Pot, potQuality } from './pot';
+import { mapPots, type Pots, potQuality } from './pot';
 import { withoutFloatError } from './round';
 import {
+  type BrothId,
   DISCARD_BELOW,
   FRESHNESS_LEAST,
   NIGHT_LOSS,
@@ -11,10 +12,12 @@ import {
 
 export type Freshness = 'fresh' | 'okay' | 'wilted';
 
-export type Discarded = {
-  readonly item: Perishable;
-  readonly amount: number;
-};
+type Solid = Exclude<Perishable, 'broth'>;
+
+export type Discarded = { readonly amount: number } & (
+  | { [Item in Solid]: { readonly item: Item } }[Solid]
+  | { readonly item: 'broth'; readonly broth: BrothId }
+);
 
 type Lot = { readonly amount: number; readonly quality: number };
 
@@ -41,7 +44,7 @@ export const isLastNight = (quality: number, item: Perishable) =>
 
 const AGING_STOCK = ['noodle', 'cutNegi', 'cutEgg', 'cutChashu'] as const;
 
-export function passNight(stock: Stock, quality: Quality, pot: Pot) {
+export function passNight(stock: Stock, quality: Quality, pots: Pots) {
   const left = { ...stock };
   const aged = { ...quality };
   const discarded: Discarded[] = [];
@@ -52,13 +55,14 @@ export function passNight(stock: Stock, quality: Quality, pot: Pot) {
     discarded.push({ item, amount: stock[item] });
     left[item] = 0;
   }
-  let soup = pot && {
-    ...pot,
-    lostOvernight: pot.lostOvernight + NIGHT_LOSS.broth,
-  };
-  if (soup && potQuality(soup) < DISCARD_BELOW) {
-    discarded.push({ item: 'broth', amount: soup.servings });
-    soup = null;
-  }
-  return { stock: left, quality: aged, pot: soup, discarded };
+  const soups = mapPots(pots, (pot, broth) => {
+    const soup = pot && {
+      ...pot,
+      lostOvernight: pot.lostOvernight + NIGHT_LOSS.broth,
+    };
+    if (!soup || potQuality(soup) >= DISCARD_BELOW) return soup;
+    discarded.push({ item: 'broth', broth, amount: soup.servings });
+    return null;
+  });
+  return { stock: left, quality: aged, pots: soups, discarded };
 }

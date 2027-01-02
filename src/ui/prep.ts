@@ -1,6 +1,8 @@
 import { type Action, type GameState, reduce } from '../sim/game';
 import { type Pot, strength } from '../sim/pot';
 import {
+  BROTHS,
+  type BrothId,
   BUNDLES,
   DELEGATE_LEAST,
   DELEGATE_SHARE,
@@ -8,9 +10,11 @@ import {
   TOPPINGS,
   type Topping,
 } from '../sim/rules';
+import { brothsOf } from '../sim/shop';
 import { sellable } from '../sim/stock';
 import { button, element, setText } from './dom';
 import { brothFreshnessText, usesChashu } from './ledger';
+import { BROTH_NAME } from './names';
 
 const CUT_LABEL: Readonly<Record<Topping, string>> = {
   negi: '파 손질',
@@ -18,10 +22,10 @@ const CUT_LABEL: Readonly<Record<Topping, string>> = {
   chashu: '차슈 손질',
 };
 
-function potText(pot: Pot, slots: number) {
-  if (!pot) return '솥이 비었어요';
+function potText(broth: BrothId, pot: Pot, slots: number) {
+  if (!pot) return `${BROTH_NAME[broth]} 솥이 비었어요`;
   const boiled = `${pot.simmered}칸 끓임 · 진하기 ${Math.round(strength(pot.simmered) * 100)}%`;
-  return `육수 ${pot.servings}그릇 · ${brothFreshnessText(pot, slots)}${pot.lit ? '' : ' · 불 꺼짐'}\n${boiled}`;
+  return `${BROTH_NAME[broth]} ${pot.servings}그릇 · ${brothFreshnessText(pot, slots)}${pot.lit ? '' : ' · 불 꺼짐'}\n${boiled}`;
 }
 
 export function createPrepPanel(
@@ -39,11 +43,11 @@ export function createPrepPanel(
   const soup = element('p', 'soup', panel);
   const jobs = element('div', 'jobs', panel);
 
-  function job(name: string, action: Action, parent: HTMLElement) {
+  function job(label: string, action: Action, parent: HTMLElement) {
     const node = button('', () => dispatch(action), parent, 'job');
-    element('span', '', node, name);
+    const name = element('span', '', node, label);
     const cost = element('small', '', node);
-    return { node, cost, action };
+    return { node, name, cost, action };
   }
 
   const cuts = TOPPINGS.map((item) => {
@@ -59,22 +63,31 @@ export function createPrepPanel(
       ),
     };
   });
-  const broth = job('육수 올리기', { kind: 'boilBroth' }, jobs);
+  const boils = BROTHS.map((broth) => ({
+    broth,
+    ...job('', { kind: 'boilBroth', broth }, jobs),
+  }));
 
   return {
     render(state: GameState) {
       panel.hidden = state.phase !== 'prep' || Boolean(state.cutting);
       if (state.phase !== 'prep') return;
-      const { stock, pot } = state;
+      const { stock, pots } = state;
+      const owned = brothsOf(state.owned);
       pips.forEach((pip, index) => {
         pip.classList.toggle('used', index >= state.slots);
       });
       setText(slotText, `남은 칸 ${state.slots}`);
       setText(
         bowls,
-        `팔 수 있는 라멘 ${sellable(stock, pot, state.menus)}그릇`,
+        `팔 수 있는 라멘 ${sellable(stock, pots, state.menus)}그릇`,
       );
-      setText(soup, potText(pot, state.slots));
+      setText(
+        soup,
+        owned
+          .map((broth) => potText(broth, pots[broth], state.slots))
+          .join('\n'),
+      );
       for (const { item, column, node, cost, action, delegate } of cuts) {
         column.hidden = item === 'chashu' && !usesChashu(state);
         const best = state.best[item];
@@ -86,15 +99,23 @@ export function createPrepPanel(
         node.disabled = reduce(state, action) === state;
         setText(cost, count ? `1칸 · ${count}개` : '1칸 · 생 재료 없음');
       }
-      broth.node.disabled = reduce(state, broth.action) === state;
-      setText(
-        broth.cost,
-        stock.bone === 0
-          ? '1칸 · 뼈 없음'
-          : pot && !broth.node.disabled
-            ? `1칸 · 남은 ${pot.servings}그릇 버림`
-            : '1칸',
-      );
+      for (const { broth, node, name, cost, action } of boils) {
+        const pot = pots[broth];
+        node.hidden = !owned.includes(broth);
+        node.disabled = reduce(state, action) === state;
+        setText(
+          name,
+          owned.length > 1 ? `${BROTH_NAME[broth]} 올리기` : '육수 올리기',
+        );
+        setText(
+          cost,
+          stock.bone === 0
+            ? '1칸 · 뼈 없음'
+            : pot && !node.disabled
+              ? `1칸 · 남은 ${pot.servings}그릇 버림`
+              : '1칸',
+        );
+      }
     },
   };
 }

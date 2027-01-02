@@ -1,4 +1,4 @@
-import type { MenuId, ShopId, Topping } from '../sim/rules';
+import type { BrothId, MenuId, ShopId, Topping } from '../sim/rules';
 
 export const TOPPING_NAME: Readonly<Record<Topping, string>> = {
   negi: '파',
@@ -6,9 +6,17 @@ export const TOPPING_NAME: Readonly<Record<Topping, string>> = {
   chashu: '차슈',
 };
 
+export const BROTH_NAME: Readonly<Record<BrothId, string>> = {
+  soy: '간장 육수',
+  pork: '돼지뼈 육수',
+};
+
 export const MENU_NAME: Readonly<Record<MenuId, string>> = {
   soy: '간장 라멘',
   negiRamen: '파 라멘',
+  tonkotsu: '돈코츠 라멘',
+  chashu: '차슈 라멘',
+  moodeum: '모둠 라멘',
 };
 
 export const SHOP_TEXT: Readonly<
@@ -20,10 +28,19 @@ export const SHOP_TEXT: Readonly<
   },
   tonkotsu: {
     name: '돈코츠 라멘',
-    about: '11,000원에 팔아요. 돼지뼈 솥이 함께 와요.',
+    about:
+      '돼지뼈 육수에 파 1, 차슈 1. 11,000원. 돼지뼈 솥이 없으면 함께 와요.',
   },
-  chashu: { name: '차슈 라멘', about: '14,000원에 팔아요.' },
-  moodeum: { name: '모둠 라멘', about: '13,000원에 팔아요.' },
+  chashu: {
+    name: '차슈 라멘',
+    about:
+      '돼지뼈 육수에 파 1, 차슈 2. 14,000원. 돼지뼈 솥이 없으면 함께 와요.',
+  },
+  moodeum: {
+    name: '모둠 라멘',
+    about:
+      '돼지뼈 육수에 파 1, 달걀 1, 차슈 1. 13,000원. 돼지뼈 솥이 없으면 함께 와요.',
+  },
   extraBasket: { name: '건지개 하나 더', about: '건지개가 세 개가 돼요.' },
   bigPot: { name: '큰 솥', about: '한 솥의 그릇 수와 드는 뼈가 두 배가 돼요.' },
   noodleStand: {

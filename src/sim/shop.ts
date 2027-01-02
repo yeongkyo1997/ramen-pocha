@@ -1,6 +1,8 @@
 import { stageGuests } from './reputation';
 import {
+  BROTHS,
   MENU_IDS,
+  MENUS,
   type MenuId,
   RESERVE_PER_GUEST,
   SHOP,
@@ -17,6 +19,12 @@ export const ownedMenus = (owned: readonly ShopId[]): MenuId[] => [
   'soy',
   ...recipesIn(owned),
 ];
+
+/** 가진 솥. 돼지뼈 솥은 돼지뼈 메뉴의 레시피에 딸려 온다. */
+export const brothsOf = (owned: readonly ShopId[]) =>
+  BROTHS.filter((broth) =>
+    ownedMenus(owned).some((menu) => MENUS[menu].broth === broth),
+  );
 
 export const costOf = (items: readonly ShopId[]) =>
   items.reduce((sum, item) => sum + SHOP[item].price, 0);
