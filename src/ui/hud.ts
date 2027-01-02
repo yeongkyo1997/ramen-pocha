@@ -6,6 +6,7 @@ import {
   reduce,
   type Seat,
   type SeatIndex,
+  stationOf,
 } from '../sim/game';
 import type { Grade, Reason } from '../sim/grade';
 import type { Request } from '../sim/guests';
@@ -123,9 +124,9 @@ const timeOfDay = (state: GameState) => {
 };
 
 function notice(state: Extract<GameState, { phase: 'service' }>) {
-  const { day, night, stock, pots, menus } = state;
+  const { day, night, menus } = state;
   const out = menus.filter(
-    (menu) => servingsLeft({ ...night, stock, pots }, menu) === 0,
+    (menu) => servingsLeft(stationOf(state, night), menu) === 0,
   );
   const named = (list: typeof menus) =>
     list.map((menu) => MENU_NAME[menu]).join(', ');
@@ -145,7 +146,7 @@ function notice(state: Extract<GameState, { phase: 'service' }>) {
 
 function openQuestion(state: GameState) {
   if (state.phase !== 'prep') return null;
-  return sellable(state.stock, state.pots, state.menus) === 0
+  return sellable(state) === 0
     ? '팔 수 있는 라멘이 없어요.\n지금 열면 바로 마감해요.'
     : `아직 칸이 ${state.slots}개 남았어요.\n가게를 열까요?`;
 }
@@ -176,11 +177,7 @@ export function createGameHud(
     '장사 시작',
     () => {
       if (current.phase !== 'prep') return;
-      if (
-        current.slots > 0 ||
-        sellable(current.stock, current.pots, current.menus) === 0
-      )
-        toggle('check');
+      if (current.slots > 0 || sellable(current) === 0) toggle('check');
       else dispatch({ kind: 'openShop' });
     },
     actions,

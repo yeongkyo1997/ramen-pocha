@@ -1,5 +1,6 @@
 import { withoutFloatError } from './round';
-import { type BrothId, POT_SERVINGS, SIMMER, type Stock } from './rules';
+import { type BrothId, SIMMER, type Stock } from './rules';
+import type { Gear } from './shop';
 
 /** null이면 빈 솥이다. lit이면 낮에 칸을 쓸 때마다 함께 끓는다. */
 export type Pot = {
@@ -19,8 +20,12 @@ export const mapPots = (
   change: (pot: Pot, broth: BrothId) => Pot,
 ): Pots => ({ soy: change(soy, 'soy'), pork: change(pork, 'pork') });
 
-export const newPot = (lit: boolean, boneQuality: number): Pot => ({
-  servings: POT_SERVINGS,
+export const newPot = (
+  lit: boolean,
+  boneQuality: number,
+  { potServings }: Gear,
+): Pot => ({
+  servings: potServings,
   boneQuality,
   simmered: 1,
   lostOvernight: 0,
@@ -49,5 +54,8 @@ export const ladle = (pot: Pot): Pot =>
 export const brothAhead = (
   { bone }: Stock,
   pot: Pot,
+  { potBones, potServings }: Gear,
   reboil: object | null = null,
-) => (pot?.servings ?? 0) + (bone + (reboil ? 1 : 0)) * POT_SERVINGS;
+) =>
+  (pot?.servings ?? 0) +
+  (Math.floor(bone / potBones) + (reboil ? 1 : 0)) * potServings;

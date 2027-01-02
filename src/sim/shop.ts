@@ -1,11 +1,13 @@
 import { stageGuests } from './reputation';
 import {
   BIG_BOARD_BUNDLES,
+  BIG_POT_TIMES,
   BROTHS,
   FRIDGE_LOSS_TIMES,
   MENU_IDS,
   MENUS,
   type MenuId,
+  POT_SERVINGS,
   RESERVE_PER_GUEST,
   SHOP,
   SHOP_IDS,
@@ -29,10 +31,15 @@ export const brothsOf = (owned: readonly ShopId[]) =>
   );
 
 /** 산 업그레이드가 바꾸는 숫자. */
-export const gearOf = (owned: readonly ShopId[]) => ({
-  cutBundles: owned.includes('bigBoard') ? BIG_BOARD_BUNDLES : 1,
-  solidNightLossTimes: owned.includes('fridge') ? FRIDGE_LOSS_TIMES : 1,
-});
+export const gearOf = (owned: readonly ShopId[]) => {
+  const potBones = owned.includes('bigPot') ? BIG_POT_TIMES : 1;
+  return {
+    potBones,
+    potServings: POT_SERVINGS * potBones,
+    cutBundles: owned.includes('bigBoard') ? BIG_BOARD_BUNDLES : 1,
+    solidNightLossTimes: owned.includes('fridge') ? FRIDGE_LOSS_TIMES : 1,
+  };
+};
 export type Gear = ReturnType<typeof gearOf>;
 
 export const costOf = (items: readonly ShopId[]) =>

@@ -16,6 +16,7 @@ import {
   type Topping,
   WATER_GOOD_MS,
 } from './rules';
+import type { Gear } from './shop';
 
 export type BasketIndex = 0 | 1;
 export const BASKET_INDEXES: readonly BasketIndex[] = [0, 1];
@@ -76,6 +77,7 @@ export type Station = {
   readonly stock: Stock;
   readonly pots: Pots;
   readonly reboils: Reboils;
+  readonly gear: Gear;
 };
 
 const EMPTY_BOWL: Bowl = {
@@ -126,8 +128,8 @@ export const bowlReady = (bowl: Bowl): bowl is ReadyBowl =>
 export const wrongBroth = ({ broth }: Bowl, menu: MenuId) =>
   broth !== null && broth.kind !== MENUS[menu].broth;
 
-const aheadOf = ({ stock, pots, reboils }: Station, kind: BrothId) =>
-  brothAhead(stock, pots[kind], reboils[kind]);
+const aheadOf = ({ stock, pots, reboils, gear }: Station, kind: BrothId) =>
+  brothAhead(stock, pots[kind], gear, reboils[kind]);
 
 /** 이 자리에서 이 육수의 라멘을 아직 만들 수 있는지. 다른 육수가 든 그릇은 비운 것으로 센다. */
 export function canStillFill(station: Station, seat: SeatIndex, kind: BrothId) {
@@ -253,11 +255,11 @@ export function releaseBasket(
 }
 
 function reboilPot(station: Station, kind: BrothId, now: number): Station {
-  const { stock, reboils } = station;
-  if (reboils[kind] || stock.bone === 0) return station;
+  const { stock, reboils, gear } = station;
+  if (reboils[kind] || stock.bone < gear.potBones) return station;
   return {
     ...station,
-    stock: { ...stock, bone: stock.bone - 1 },
+    stock: { ...stock, bone: stock.bone - gear.potBones },
     reboils: { ...reboils, [kind]: { readyAt: now + REBOIL_MS } },
   };
 }
