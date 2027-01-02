@@ -1892,3 +1892,83 @@ test('같은 솜씨라도 시장 면을 섞으면 등급이 오른다', () => {
     grade: 'best',
   });
 });
+
+const CREDIT: Action = { kind: 'takeCredit' };
+
+test('0원이어도 외상으로 6명분을 받아 장사하고, 번 돈에서 갚는다', () => {
+  const broke = { ...morning(2, 0), reputation: 0 };
+  const taken = run(broke, CREDIT);
+  expect(taken).toMatchObject({
+    money: 0,
+    credit: 22_000,
+    slots: 6,
+    stock: { noodle: 10, negi: 18, egg: 10, bone: 1 },
+    quality: { noodle: 75, negi: 75, egg: 75, bone: 75 },
+  });
+  expect(reduce(taken, CREDIT)).toBe(taken);
+  const done = serveAll(run(taken, BOIL, ...NEGI, ...EGG, OPEN));
+  expect(done.served).toBeGreaterThan(0);
+  const closing = closed(done.state);
+  expect(closing).toMatchObject({
+    credit: 0,
+    creditPayment: { due: 22_000, paid: 22_000 },
+  });
+  expect(closing.money).toBe(
+    ramenTotal(closing.sales) + tipTotal(closing.sales) - 22_000,
+  );
+});
+
+test('6명분을 살 돈이 있거나 낮 준비가 아니면 외상을 받지 못한다', () => {
+  for (const state of [
+    newCampaign(SEED),
+    morning(2, 22_000),
+    prepared(),
+    open(),
+    run(morning(2, 0), OPEN),
+  ])
+    expect(reduce(state, CREDIT)).toBe(state);
+  expect(run(morning(2, 21_999), CREDIT)).toMatchObject({
+    money: 21_999,
+    credit: 22_000,
+  });
+});
+
+test('외상은 가진 재료와 육수를 빼고 모자란 묶음만 받는다', () => {
+  const start = morning(2, 0);
+  const held: GameState = {
+    ...start,
+    stock: { ...start.stock, noodle: 5, cutNegi: 6, egg: 2, cutEgg: 3 },
+    pot: stocked(start).pot,
+  };
+  expect(run(held, CREDIT)).toMatchObject({
+    credit: 9_000,
+    stock: { noodle: 10, negi: 0, cutNegi: 6, egg: 12, bone: 0 },
+  });
+});
+
+test('갚는 날에는 외상을 빚보다 먼저 뗀다', () => {
+  const start: GameState = { ...morning(4, 100_000), credit: 30_000 };
+  expect(idleDay(start)).toMatchObject({
+    money: 0,
+    credit: 0,
+    repaid: 70_000,
+    creditPayment: { due: 30_000, paid: 30_000 },
+    payment: { due: 100_000, paid: 70_000 },
+  });
+});
+
+test('다 못 갚은 외상은 이자 없이 다음 날로 넘어간다', () => {
+  const first = closed(idleDay({ ...morning(2, 5_000), credit: 18_000 }));
+  expect(first).toMatchObject({
+    money: 0,
+    credit: 13_000,
+    creditPayment: { due: 18_000, paid: 5_000 },
+  });
+  const next = run(first, { kind: 'startNextDay' });
+  expect(next.credit).toBe(13_000);
+  expect(closed(idleDay({ ...next, money: 20_000 }))).toMatchObject({
+    money: 7_000,
+    credit: 0,
+    creditPayment: { due: 13_000, paid: 13_000 },
+  });
+});

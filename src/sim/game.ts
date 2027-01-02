@@ -73,6 +73,7 @@ import {
   type Topping,
 } from './rules';
 import {
+  creditOrder,
   EMPTY_STOCK,
   INGREDIENTS,
   type Order,
@@ -144,6 +145,7 @@ type Campaign = {
   readonly day: number;
   readonly money: number;
   readonly repaid: number;
+  readonly credit: number;
   readonly record: { readonly bowls: number; readonly best: number };
   readonly reputation: number;
   readonly rng: number;
@@ -176,6 +178,10 @@ export type GameState = Campaign &
           readonly due: number;
           readonly paid: number;
         } | null;
+        readonly creditPayment: {
+          readonly due: number;
+          readonly paid: number;
+        } | null;
       } & Report)
     | { readonly phase: 'ending' }
   );
@@ -190,6 +196,7 @@ export type Action =
       readonly from: SupplierId;
       readonly order: Order;
     }
+  | { readonly kind: 'takeCredit' }
   | { readonly kind: 'startCut'; readonly ingredient: Topping }
   | { readonly kind: 'delegateCut'; readonly ingredient: Topping }
   | { readonly kind: 'slice'; readonly from: Point; readonly to: Point }
@@ -233,6 +240,7 @@ export const newCampaign = (seed: number): GameState => ({
   day: 1,
   money: START_MONEY,
   repaid: 0,
+  credit: 0,
   record: { bowls: 0, best: 0 },
   reputation: 0,
   rng: seed >>> 0,
@@ -250,6 +258,7 @@ const campaignOf = ({
   day,
   money,
   repaid,
+  credit,
   record,
   reputation,
   rng,
@@ -261,6 +270,7 @@ const campaignOf = ({
   day,
   money,
   repaid,
+  credit,
   record,
   reputation,
   rng,
@@ -278,6 +288,8 @@ export function reduce(state: GameState, action: Action): GameState {
   switch (action.kind) {
     case 'buy':
       return isIdle(state) ? buy(state, action.from, action.order) : state;
+    case 'takeCredit':
+      return isIdle(state) ? takeCredit(state) : state;
     case 'startCut':
       return isIdle(state) ? startCut(state, action.ingredient) : state;
     case 'delegateCut':
@@ -390,24 +402,41 @@ function buy(state: Prep, from: SupplierId, order: Order): GameState {
     supplier.slots > state.slots
   )
     return state;
+  return {
+    ...state,
+    ...delivered(state, order, from),
+    money: state.money - cost,
+    slots: state.slots - supplier.slots,
+    pot: simmer(state.pot, supplier.slots),
+  };
+}
+
+function takeCredit(state: Prep): Prep {
+  const order = creditOrder(state);
+  if (!order) return state;
+  return {
+    ...state,
+    ...delivered(state, order, 'wholesale'),
+    credit: state.credit + orderCost(order, 'wholesale'),
+  };
+}
+
+function delivered(
+  state: Prep,
+  order: Order,
+  from: SupplierId,
+): Pick<Campaign, 'stock' | 'quality'> {
   const stock = { ...state.stock };
   const quality = { ...state.quality };
   for (const item of INGREDIENTS) {
     const amount = order[item] * BUNDLES[item].amount;
     quality[item] = mixedQuality(
       { amount: stock[item], quality: quality[item] },
-      { amount, quality: supplier.quality },
+      { amount, quality: SUPPLIERS[from].quality },
     );
     stock[item] += amount;
   }
-  return {
-    ...state,
-    money: state.money - cost,
-    slots: state.slots - supplier.slots,
-    pot: simmer(state.pot, supplier.slots),
-    stock,
-    quality,
-  };
+  return { stock, quality };
 }
 
 function startCut(state: Prep, ingredient: Topping): Prep {
@@ -766,16 +795,27 @@ const isOver = (night: Night) =>
   night.lastCall && night.seats.every((seat) => seat === null);
 
 function closing(campaign: Campaign, report: Report): GameState {
-  const { day, money, repaid, record, reputation, stock, quality, pot } =
-    campaign;
+  const {
+    day,
+    money,
+    repaid,
+    credit,
+    record,
+    reputation,
+    stock,
+    quality,
+    pot,
+  } = campaign;
+  const creditPaid = Math.min(money, credit);
   const due = dueOn(day, repaid);
-  const paid = Math.min(money, due);
+  const paid = Math.min(money - creditPaid, due);
   return {
     ...campaignOf(campaign),
     ...report,
     ...passNight(stock, quality, pot),
-    money: money - paid,
+    money: money - creditPaid - paid,
     repaid: repaid + paid,
+    credit: credit - creditPaid,
     record: {
       bowls: record.bowls + report.sales.bowls,
       best: record.best + report.reviews.best.people,
@@ -783,6 +823,7 @@ function closing(campaign: Campaign, report: Report): GameState {
     reputation: reputationAfter(reputation, report.reviews),
     reputationBefore: reputation,
     payment: due ? { due, paid } : null,
+    creditPayment: credit ? { due: credit, paid: creditPaid } : null,
     phase: 'closing',
     page: 'money',
   };
