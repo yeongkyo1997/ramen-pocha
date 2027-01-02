@@ -45,6 +45,7 @@ const hud = createHud(hudRoot, {
   },
   onRecord: store.seeEnding,
   onRepayShown: () => stage.lightDecor(),
+  onMoment: (index) => stage.playMoment(index),
   onLeave: () => {
     if (store.clear()) show(titleScreen());
     else stepAside();

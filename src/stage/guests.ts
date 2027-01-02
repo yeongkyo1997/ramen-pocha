@@ -7,9 +7,11 @@ import {
   LINE,
   type LinePlace,
   nextCast,
+  type Point,
   SEAT_SPOTS,
   walkOf,
 } from './cast';
+import type { Visitor } from './ending';
 import { gestureOf } from './gesture';
 import { type PoseName, poseOf } from './poses';
 
@@ -30,6 +32,61 @@ const LEAVING: Readonly<
 };
 
 type Floor = Pick<Night, 'elapsed' | 'seats' | 'line'>;
+
+type Animated = ReturnType<ReturnType<typeof createAnimals>>;
+
+function poseAt(
+  { mesh, bones, ears }: Animated,
+  at: readonly [x: number, y: number, z: number],
+  heading: Point | null,
+  name: PoseName,
+  seconds: number,
+) {
+  const p = poseOf(name, seconds);
+  mesh.position.set(...at);
+  mesh.rotation.y = heading ? Math.atan2(-heading[0], -heading[1]) : 0;
+  bones.torso.position.y = p.lift;
+  bones.torso.rotation.set(p.lean, 0, p.roll);
+  bones.head.rotation.set(p.nod + LOOK_UP * p.lookUp, p.shake, p.cock);
+  bones.armL.rotation.set(p.armL, 0, p.splay);
+  bones.armR.rotation.set(p.armR, 0, -p.splay);
+  const droop = p.earDroop * ears.droopScale;
+  bones.earL.rotation.z = -ears.tilt - droop;
+  bones.earR.rotation.z = ears.tilt + droop;
+  bones.bowl.scale.setScalar(p.bowl ? 1 : 0);
+  bones.sticks.scale.setScalar(p.sticks ? 1 : 0);
+}
+
+/** 엔딩에 찾아오는 손님. 장면이 정한 자리와 몸짓을 그대로 그린다. */
+export function createEndingGuests() {
+  const root = new THREE.Group();
+  const spawn = createAnimals();
+  const pool = new Map<string, Animated>();
+
+  return {
+    root,
+    show(visitors: readonly Visitor[], seconds: number) {
+      for (const { mesh } of pool.values()) mesh.visible = false;
+      const count = new Map<string, number>();
+      for (const [
+        i,
+        { animal, x, y, z, heading, pose },
+      ] of visitors.entries()) {
+        const nth = count.get(animal) ?? 0;
+        count.set(animal, nth + 1);
+        const key = `${animal}:${nth}`;
+        let guest = pool.get(key);
+        if (!guest) {
+          guest = spawn(animal, 'none');
+          pool.set(key, guest);
+          root.add(guest.mesh);
+        }
+        guest.mesh.visible = true;
+        poseAt(guest, [x, y, z], heading, pose, seconds + i * 1.7);
+      }
+    },
+  };
+}
 
 export function createGuests() {
   const root = new THREE.Group();
@@ -61,25 +118,12 @@ export function createGuests() {
     if (mood) name = LEAVING[mood][moving ? 'moving' : 'still'];
     else if (!moving && entry) name = gestureOf(entry, elapsed);
     const seconds = elapsed / 1000 + arrivalIndex * 1.7;
-    const p = poseOf(name, seconds);
 
     let height = STAND;
     if (!mood && spot.row === 'seat')
       height = THREE.MathUtils.lerp(SIT, STAND, Math.min(rest / 0.2, 1));
     else if (!mood && !moving) height = place.y;
-    const { mesh, bones, ears } = guest;
-    mesh.position.set(x, height, z);
-    mesh.rotation.y = moving ? Math.atan2(-heading[0], -heading[1]) : 0;
-    bones.torso.position.y = p.lift;
-    bones.torso.rotation.set(p.lean, 0, p.roll);
-    bones.head.rotation.set(p.nod + LOOK_UP * p.lookUp, p.shake, p.cock);
-    bones.armL.rotation.set(p.armL, 0, p.splay);
-    bones.armR.rotation.set(p.armR, 0, -p.splay);
-    const droop = p.earDroop * ears.droopScale;
-    bones.earL.rotation.z = -ears.tilt - droop;
-    bones.earR.rotation.z = ears.tilt + droop;
-    bones.bowl.scale.setScalar(p.bowl ? 1 : 0);
-    bones.sticks.scale.setScalar(p.sticks ? 1 : 0);
+    poseAt(guest, [x, height, z], moving ? heading : null, name, seconds);
 
     if (mood === 'angry' && elapsed - moveStartedAt < SHOUT_MS)
       shouts.push(new THREE.Vector3(x, height + SHOUT_Y, z));
