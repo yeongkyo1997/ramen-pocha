@@ -8,12 +8,16 @@ import {
   type SeatIndex,
 } from '../sim/game';
 import type { Grade, Reason } from '../sim/grade';
+import type { Request } from '../sim/guests';
 import {
   GAME_HOUR_MS,
+  GUESTS,
+  type GuestType,
+  LINE_LENGTH,
   nightMs,
   OPENING_HOUR,
   PREP_SLOTS,
-  TIP_BEST,
+  type Topping,
 } from '../sim/rules';
 import { sellable } from '../sim/stock';
 import type { Placement } from '../stage/stage';
@@ -44,16 +48,46 @@ const REASON_WORD: Readonly<Record<Reason, string>> = {
   topping: '토핑이 달라요',
 };
 
+const TOPPING_NAME: Readonly<Record<Topping, string>> = {
+  negi: '파',
+  egg: '달걀',
+};
+
+const requestText = (request: Request) =>
+  request
+    ? `${TOPPING_NAME[request.topping]} ${request.kind === 'extra' ? '추가' : '빼고'}`
+    : '';
+
+const NEWCOMER: Readonly<Record<GuestType, string>> = {
+  normal: '',
+  hurry:
+    '급한 손님(긴 귀, 노란 옷)이 와요\n빠른 팁이 두 배예요\n토핑 요청도 생겨요',
+  gourmet: '미식가(뾰족한 귀, 흰 냅킨)가 와요\n최고 팁이 두 배예요',
+};
+const NEWCOMER_MS = 12_000;
+
 function seatText(seat: NonNullable<Seat>) {
-  if (seat.kind === 'waiting') return '라멘 내기';
-  const { grade, reason } = seat;
-  const detail =
-    grade === 'best'
-      ? `팁 ${won(TIP_BEST)}`
-      : reason
-        ? REASON_WORD[reason]
-        : '';
-  return `${GRADE_WORD[grade]}\n${detail}`;
+  if (seat.kind === 'waiting')
+    return ['라멘 내기', requestText(seat.guest.request)]
+      .filter(Boolean)
+      .join('\n');
+  const { grade, reason, tip } = seat;
+  return [
+    GRADE_WORD[grade],
+    reason && grade !== 'best' ? REASON_WORD[reason] : '',
+    tip ? `팁 ${won(tip)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function createSeat(root: HTMLElement, onTap: () => void) {
+  const node = tapButton('', onTap, root, 'seat');
+  const label = element('span', '', node);
+  const patience = element('span', 'patience', node);
+  const fill = element('span', 'patience-fill', patience);
+  element('span', 'half', patience);
+  return { node, label, patience, fill };
 }
 
 const NOON = 12;
@@ -75,6 +109,11 @@ const timeOfDay = (state: GameState) => {
 function notice(day: number, night: Night) {
   if (night.soldOut) return '간장 라멘 품절 · 마지막 주문';
   if (night.lastCall) return '마지막 주문 · 새 손님을 받지 않아요';
+  const newcomer = Object.entries(GUESTS).find(
+    ([, guest]) => guest.firstDay === day,
+  )?.[0] as GuestType | undefined;
+  if (newcomer && night.elapsed < NEWCOMER_MS && NEWCOMER[newcomer])
+    return NEWCOMER[newcomer];
   return night.elapsed >= nightMs(day) - GAME_HOUR_MS
     ? '마감 1시간 전이에요'
     : '';
@@ -96,6 +135,7 @@ export function createHud(
   const bar = element('div', 'bar', root);
   const who = element('div', '', bar);
   element('span', 'badge', who, '만드는 중');
+  const queue = element('span', 'badge queue', who);
   const status = element('p', 'status', who);
   const actions = element('div', 'actions', bar);
   const book = button('장부', () => toggle('ledger'), actions, 'ghost');
@@ -116,8 +156,7 @@ export function createHud(
 
   const cooking = createCooking(root, dispatch);
   const seats = ([0, 1, 2] as const satisfies readonly SeatIndex[]).map(
-    (seat) =>
-      tapButton('', () => dispatch({ kind: 'serve', seat }), root, 'seat'),
+    (seat) => createSeat(root, () => dispatch({ kind: 'serve', seat })),
   );
 
   const summary = element('div', 'summary', root);
@@ -165,13 +204,22 @@ export function createHud(
     setText(warning, night ? notice(state.day, night) : '');
     warning.hidden = !warning.textContent;
 
-    seats.forEach((node, index) => {
+    queue.hidden = !night?.line.length;
+    if (night) setText(queue, `줄 ${night.line.length}/${LINE_LENGTH}명`);
+
+    seats.forEach(({ node, label, patience, fill }, index) => {
       const seat = night?.seats[index];
       node.hidden = !seat;
       node.disabled =
         reduce(state, { kind: 'serve', seat: index as SeatIndex }) === state;
       node.classList.toggle('eating', seat?.kind === 'eating');
-      if (seat) setText(node, seatText(seat));
+      if (!night || !seat) return;
+      setText(label, seatText(seat));
+      patience.hidden = seat.kind !== 'waiting';
+      if (seat.kind !== 'waiting') return;
+      const left = (seat.leavesAt - night.elapsed) / seat.patience;
+      fill.style.width = `${left * 100}%`;
+      fill.classList.toggle('late', left <= 0.5);
     });
 
     cooking.render(state);
@@ -198,7 +246,7 @@ export function createHud(
     },
     place(placement: Placement) {
       cooking.place(placement);
-      seats.forEach((node, index) => {
+      seats.forEach(({ node }, index) => {
         const point = placement.seats[index];
         if (point) node.style.translate = `${point.x}px ${point.y}px`;
       });

@@ -62,6 +62,10 @@ body {
   white-space: pre-line;
 }
 
+.queue {
+  margin-left: 4px;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -87,22 +91,26 @@ body {
 }
 
 #hud .notice {
-  width: fit-content;
-  margin-inline: auto;
-  padding: 6px 12px;
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  max-width: 200px;
+  padding: 5px 8px;
   border-radius: 6px;
   background: #ffd36b;
   color: #23180a;
-  font-size: 15px;
+  font-size: 13px;
+  line-height: 17px;
   text-shadow: none;
+  white-space: pre-line;
+  word-break: keep-all;
 }
 
 @media (orientation: landscape) {
   #hud .notice {
-    position: absolute;
-    top: 68px;
+    top: 92px;
+    bottom: auto;
     left: 12px;
-    margin: 0;
   }
 }
 
@@ -112,7 +120,6 @@ body {
   left: 0;
   transform: translate(-50%, -100%);
   padding-inline: 6px;
-  white-space: nowrap;
 }
 
 .hit,
@@ -122,12 +129,46 @@ body {
   left: 0;
 }
 
-#hud .seat.eating {
-  padding-block: 4px;
-  font-size: 12px;
-  line-height: 16px;
-  white-space: pre-line;
+#hud .seat {
   width: max-content;
+  padding-block: 4px;
+  font-size: 14px;
+  line-height: 17px;
+  white-space: pre-line;
+}
+
+.patience {
+  position: relative;
+  display: block;
+  height: 8px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #12141fd9;
+}
+
+.patience-fill {
+  display: block;
+  height: 100%;
+  background: #7ed67a;
+}
+
+.patience-fill.late {
+  background: #ffd36b;
+}
+
+.half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: #fff;
+}
+
+#hud .seat.eating {
+  font-size: 12px;
+  line-height: 15px;
 }
 
 #hud .seat.eating:disabled {
@@ -219,23 +260,23 @@ body {
 
 #hud .word {
   position: absolute;
-  top: 104px;
-  left: 50%;
+  right: 12px;
+  bottom: 60px;
   width: max-content;
   padding: 4px 12px;
   border-radius: 999px;
   background: #fff3df;
   color: #23180a;
   text-shadow: none;
-  transform: translateX(-50%);
 }
 
 @media (orientation: landscape) {
   #hud .word {
-    top: 108px;
+    top: 196px;
+    right: auto;
+    bottom: auto;
     left: 12px;
     font-size: 15px;
-    transform: none;
   }
 }
 
