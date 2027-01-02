@@ -7,8 +7,7 @@ type Lit = Exclude<DecorTier, 0>;
 type Item = {
   readonly tier: Lit;
   readonly nodes: readonly THREE.Object3D[];
-  /** 앞의 것이 켜진 뒤 기다리는 길이. STAGGER_MS의 배수다. */
-  readonly step: number;
+  readonly staggers: number;
 };
 
 const DELAY_MS = 250;
@@ -81,7 +80,6 @@ function group(x: number, y: number, z: number, ...parts: THREE.Object3D[]) {
   return node;
 }
 
-/** 빚을 갚으면 포차에 느는 장식. 정면 시점에서만 보인다. */
 export function createDecor(pocha: THREE.Object3D) {
   const lantern = (
     name: string,
@@ -137,11 +135,18 @@ export function createDecor(pocha: THREE.Object3D) {
     return mesh;
   };
 
-  // 적힌 순서대로 켜진다.
-  const items: readonly Item[] = [
-    { tier: 1, nodes: [roof], step: 1 },
-    { tier: 1, nodes: [lantern('lantern_fl', 0.5, -0.86, 2.2, 0.46)], step: 1 },
-    { tier: 1, nodes: [lantern('lantern_fr', 0.5, 0.86, 2.2, 0.46)], step: 1 },
+  const lightingOrder: readonly Item[] = [
+    { tier: 1, nodes: [roof], staggers: 1 },
+    {
+      tier: 1,
+      nodes: [lantern('lantern_fl', 0.5, -0.86, 2.2, 0.46)],
+      staggers: 1,
+    },
+    {
+      tier: 1,
+      nodes: [lantern('lantern_fr', 0.5, 0.86, 2.2, 0.46)],
+      staggers: 1,
+    },
     ...Array.from(
       { length: BULBS },
       (_, i): Item => ({
@@ -150,19 +155,23 @@ export function createDecor(pocha: THREE.Object3D) {
           bulb(-0.7 + i * 0.1167, 2.38, 0.48),
           bulb(-0.96 + i * 0.16, 1.78 - 0.03 * (i % 2), 0.88),
         ],
-        step: 0.35,
+        staggers: 0.35,
       }),
     ),
-    { tier: 2, nodes: [flag], step: 1 },
+    { tier: 2, nodes: [flag], staggers: 1 },
     {
       tier: 2,
       nodes: [lantern('lantern_fl', 0.6, -0.99, 1.06, 0.57)],
-      step: 1,
+      staggers: 1,
     },
-    { tier: 2, nodes: [lantern('lantern_fr', 0.6, 0.99, 1.06, 0.57)], step: 1 },
+    {
+      tier: 2,
+      nodes: [lantern('lantern_fr', 0.6, 0.99, 1.06, 0.57)],
+      staggers: 1,
+    },
   ];
   const sizes = new Map(
-    items.flatMap(({ nodes }) =>
+    lightingOrder.flatMap(({ nodes }) =>
       nodes.map((node) => [node, node.scale.clone()] as const),
     ),
   );
@@ -181,7 +190,7 @@ export function createDecor(pocha: THREE.Object3D) {
 
   const root = new THREE.Group();
   root.add(
-    ...items.flatMap(({ nodes }) => nodes),
+    ...lightingOrder.flatMap(({ nodes }) => nodes),
     ...lamps.map(({ light }) => light),
   );
 
@@ -196,13 +205,13 @@ export function createDecor(pocha: THREE.Object3D) {
 
   return {
     root,
-    /** 마감 정산의 첫 장에서는 cue가 올 때까지 그날 아침의 장식만 보인다. */
     show(state: GameState | undefined, level: number) {
       earned = state ? earnedDecor(state) : 0;
       const closing = state?.phase === 'closing' ? state : undefined;
       cued = closing !== undefined && (cued || closing.page !== 'money');
       if (!reveal || !cued) {
-        tier = closing && !cued ? decorTier(closing.morning.repaid) : earned;
+        const held = closing && !cued;
+        tier = held ? decorTier(closing.morning.repaid) : earned;
         reveal = null;
       }
       glow = level;
@@ -223,18 +232,18 @@ export function createDecor(pocha: THREE.Object3D) {
       if (!reveal) return;
       reveal.ms += ms;
       const { from } = reveal;
-      const steps = items
+      const steps = lightingOrder
         .filter((item) => isNew(item, from))
-        .reduce((total, { step }) => total + step, 0);
+        .reduce((total, { staggers }) => total + staggers, 0);
       if (reveal.ms >= DELAY_MS + steps * STAGGER_MS + POP_MS) reveal = null;
     },
     applyAfterView(front: boolean) {
       let order = 0;
       const lit: Record<Lit, number> = { 1: 0, 2: 0 };
-      for (const item of items) {
+      for (const item of lightingOrder) {
         let progress = item.tier <= tier ? 1 : 0;
         if (reveal && isNew(item, reveal.from)) {
-          order += item.step;
+          order += item.staggers;
           const since = reveal.ms - DELAY_MS - order * STAGGER_MS;
           progress = THREE.MathUtils.clamp(since / POP_MS, 0, 1);
         }
