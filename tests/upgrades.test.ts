@@ -134,8 +134,7 @@ test('큰 도마는 산 다음 날부터 1칸에 두 묶음을 손질하고 맡�
   });
 });
 
-/** `item`을 산 다음 날, 재료를 채우고 첫 손님이 앉은 밤 */
-const nightWith = (item: ShopId) => {
+const firstGuestNightAfterBuying = (item: ShopId) => {
   const bought = nextDay(closingWithPick(item));
   let state = run(withPreppedStock(bought), OPEN);
   while (night(state).seats.every((seat) => !seat))
@@ -144,9 +143,12 @@ const nightWith = (item: ShopId) => {
 };
 
 test('건지개 하나 더는 산 다음 날부터 세 번째 건지개를 똑같이 쓰게 한다', () => {
-  const without = nightWith('fridge');
+  const without = firstGuestNightAfterBuying('fridge');
   expect(reduce(without, drop(2))).toBe(without);
-  const used = run(nightWith('extraBasket'), ...boil(11_000, 1_200, 2));
+  const used = run(
+    firstGuestNightAfterBuying('extraBasket'),
+    ...boil(11_000, 1_200, 2),
+  );
   expect(bowl(used).noodle).toEqual({ boiledMs: 11_000, drainMs: 1_200 });
   expect(night(used).kitchen.baskets).toEqual([null, null, null]);
 });
@@ -154,7 +156,8 @@ test('건지개 하나 더는 산 다음 날부터 세 번째 건지개를 똑�
 const RACK = { kind: 'pressRack' } as const;
 
 test('면 받침대는 산 다음 날부터 그릇에 면이 있을 때 턴 면을 걸어 둔다', () => {
-  const full = (item: ShopId) => run(nightWith(item), ...boil(11_000, 1_200));
+  const full = (item: ShopId) =>
+    run(firstGuestNightAfterBuying(item), ...boil(11_000, 1_200));
   const without = run(full('fridge'), drop(), tick(11_000));
   expect(reduce(without, drop())).toBe(without);
   const hung = run(full('noodleStand'), ...boil(11_000, 1_200));
@@ -168,7 +171,7 @@ test('면 받침대는 산 다음 날부터 그릇에 면이 있을 때 턴 면�
 
 test('받침대가 차 있으면 면은 냄비로 돌아간다', () => {
   const hung = run(
-    nightWith('noodleStand'),
+    firstGuestNightAfterBuying('noodleStand'),
     ...boil(11_000, 1_200),
     ...boil(11_000, 1_200),
   );
@@ -183,7 +186,7 @@ test('받침대가 차 있으면 면은 냄비로 돌아간다', () => {
 
 test('받침대의 면은 20초까지 그대로이고 넘긴 만큼 붇는다', () => {
   const hung = run(
-    nightWith('noodleStand'),
+    firstGuestNightAfterBuying('noodleStand'),
     ...boil(11_000, 1_200),
     ...boil(11_000, 1_200),
   );
@@ -195,7 +198,7 @@ test('받침대의 면은 20초까지 그대로이고 넘긴 만큼 붇는다', 
 });
 
 test('받침대에 건 면이 남아 있으면 품절이 아니다', () => {
-  const seated = nightWith('noodleStand');
+  const seated = firstGuestNightAfterBuying('noodleStand');
   const hung = run(
     { ...seated, stock: { ...seated.stock, noodle: 2 } },
     ...boil(11_000, 1_200),
@@ -208,7 +211,7 @@ test('받침대에 건 면이 남아 있으면 품절이 아니다', () => {
 
 test('난로는 산 다음 날부터 앉은 손님만 10초 더 기다리게 한다', () => {
   const patienceOf = (item: ShopId) => {
-    const seated = nightWith(item);
+    const seated = firstGuestNightAfterBuying(item);
     const guest = night(seated).seats.find((seat) => seat);
     return guest?.kind === 'waiting'
       ? [guest.patience, guest.leavesAt - night(seated).elapsed]
@@ -217,7 +220,7 @@ test('난로는 산 다음 날부터 앉은 손님만 10초 더 기다리게 한
   const [patience = 0, left = 0] = patienceOf('fridge');
   expect(patienceOf('stove')).toEqual([patience + 10_000, left + 10_000]);
   const lineMs = (item: ShopId) => {
-    let state = nightWith(item);
+    let state = firstGuestNightAfterBuying(item);
     while (!night(state).line.length) state = reduce(state, tick(100));
     const [first] = night(state).line;
     return (first?.leavesAt ?? 0) - night(state).elapsed;

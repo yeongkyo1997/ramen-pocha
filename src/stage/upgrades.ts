@@ -28,15 +28,14 @@ function createFridge() {
   return fridge;
 }
 
-/** 개수대가 있던 자리. 수도꼭지가 새 건지개를 뚫고 나오지 않게 상판 위를 지운다. */
-const SINK = new THREE.Box3(
+const FAUCET_CUTOUT = new THREE.Box3(
   new THREE.Vector3(-0.78, 0.778, -0.34),
   new THREE.Vector3(-0.36, 1, 0),
 );
 export const THIRD_BASKET_X = -0.55;
 export const RACK_SPOT = [0.13, 0.925, 0.22] as const;
 
-function withoutSink(mesh: THREE.Mesh) {
+function withoutFaucet(mesh: THREE.Mesh) {
   const { geometry, matrixWorld } = mesh;
   const index = geometry.getIndex();
   const position = geometry.getAttribute('position');
@@ -50,7 +49,7 @@ function withoutSink(mesh: THREE.Mesh) {
     for (const vertex of corners)
       center.add(corner.fromBufferAttribute(position, vertex));
     center.divideScalar(3).applyMatrix4(matrixWorld);
-    if (!SINK.containsPoint(center)) kept.push(...corners);
+    if (!FAUCET_CUTOUT.containsPoint(center)) kept.push(...corners);
   }
   const carved = geometry.clone();
   carved.setIndex(kept);
@@ -126,7 +125,7 @@ export function createUpgrades(pocha: THREE.Object3D) {
     if (node instanceof THREE.Mesh)
       cart.push({ mesh: node, full: node.geometry });
   });
-  const carved = cart.map(({ mesh }) => withoutSink(mesh));
+  const carved = cart.map(({ mesh }) => withoutFaucet(mesh));
 
   const steel = new THREE.MeshStandardMaterial({ color: 0x55565c });
   const cover = new THREE.MeshStandardMaterial({ color: 0x8c8a88 });
