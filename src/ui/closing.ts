@@ -124,7 +124,7 @@ function createMoneyPage(parent: HTMLElement) {
       const lacking = payment ? payment.due - payment.paid : 0;
       setText(before, won(money + paid - earned));
       repayRow.hidden = !payment;
-      setText(repay, won(-paid));
+      setText(repay, won(paid && -paid));
       short.hidden = lacking === 0 || day === LAST_DAY;
       setText(short, `${won(lacking)} 모자라요. 다음 갚는 날 몫에 더해요.`);
       deposit.hidden = day !== DEPOSIT_DAY;

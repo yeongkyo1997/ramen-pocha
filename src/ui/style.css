@@ -466,6 +466,22 @@ body {
     height: auto;
     border-radius: 14px 0 0 14px;
   }
+
+  .closing-body {
+    padding-block: 6px 0;
+  }
+
+  #hud .closing .money .earned {
+    font-size: 26px;
+  }
+
+  #hud .closing .money .line {
+    padding: 1px 0;
+  }
+
+  #hud .closing .money .closing-note {
+    margin-top: 4px;
+  }
 }
 
 .panel {

@@ -42,7 +42,10 @@ const ROWS: Readonly<Record<Ingredient, Row>> = {
   },
 };
 
-export function debtText({ day, money, repaid, phase }: GameState) {
+export function debtText(
+  { day, money, repaid, phase }: GameState,
+  { deposit = true } = {},
+) {
   const settled = phase === 'closing';
   const lines = [`남은 빚 ${won(owed(repaid))}`];
   const payday = nextPayday(day, settled);
@@ -54,7 +57,8 @@ export function debtText({ day, money, repaid, phase }: GameState) {
         : `${payday}일째에 갚을 ${won(due)}을 모았어요`,
     );
   }
-  if (depositShown(day, settled)) lines.push(`가게 보증금 ${won(DEPOSIT)}`);
+  if (deposit && depositShown(day, settled))
+    lines.push(`가게 보증금 ${won(DEPOSIT)}`);
   return lines.join('\n');
 }
 
@@ -157,25 +161,19 @@ export function createNote(root: HTMLElement) {
   const bowls = element('p', '', note);
   const left = element('p', '', note);
   const debt = element('p', 'debt', note);
-  element(
-    'p',
-    '',
-    note,
-    `올릴 것: 파 ${SOY_RAMEN[CUT.negi]} · 달걀 ${SOY_RAMEN[CUT.egg]}`,
-  );
   return {
     render(state: GameState, open: boolean) {
       note.hidden = !open;
       if (state.phase !== 'service') return;
       const { stock, pot, night } = state;
-      setText(debt, debtText(state));
+      setText(debt, debtText(state, { deposit: false }));
       setText(
         bowls,
-        `라멘 ${servingsLeft({ ...night, stock, pot: state.pot })}그릇`,
+        `라멘 ${servingsLeft({ ...night, stock, pot: state.pot })}그릇 · 파 ${SOY_RAMEN[CUT.negi]} 달걀 ${SOY_RAMEN[CUT.egg]}씩`,
       );
       setText(
         left,
-        `면 ${stock.noodle} · 파 ${stock.cutNegi}\n달걀 ${stock.cutEgg} · 육수 ${pot?.servings ?? 0}`,
+        `면 ${stock.noodle} · 파 ${stock.cutNegi} · 달걀 ${stock.cutEgg} · 육수 ${pot?.servings ?? 0}`,
       );
     },
   };
