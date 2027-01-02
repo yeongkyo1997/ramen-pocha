@@ -1,7 +1,6 @@
-import { type Chime, type Cue, SOUNDS, type SoundName } from './cues';
+import { type Chime, type Cue, type SoundName, VARIANT_COUNTS } from './cues';
 
-/** 겹쳐 내지 않는 소리. 앞의 것이 끝나기 전에는 새로 내지 않는다. */
-const ALONE: ReadonlySet<SoundName> = new Set(['drum-table']);
+const NON_OVERLAPPING: ReadonlySet<SoundName> = new Set(['drum-table']);
 
 type Note = readonly [hz: number, at: number, seconds: number];
 
@@ -43,9 +42,7 @@ export function createAudio(base: string) {
       if (!response.ok) return;
       const data = await response.arrayBuffer();
       buffers.set(key, await into.decodeAudioData(data));
-    } catch {
-      // 파일이 없거나 읽지 못한 소리는 내지 않는다.
-    }
+    } catch {}
   }
 
   function sync() {
@@ -68,11 +65,11 @@ export function createAudio(base: string) {
     at: number,
     volume: number,
   ) {
-    if (ALONE.has(name) && at < (busyUntil.get(name) ?? 0)) return;
+    if (NON_OVERLAPPING.has(name) && at < (busyUntil.get(name) ?? 0)) return;
     const turn = turns.get(name) ?? 0;
     const buffer = buffers.get(`${name}_${turn}`);
     if (!buffer) return;
-    turns.set(name, (turn + 1) % SOUNDS[name]);
+    turns.set(name, (turn + 1) % VARIANT_COUNTS[name]);
     busyUntil.set(name, at + buffer.duration);
     source(into, buffer, volume).source.start(at);
   }
@@ -120,7 +117,7 @@ export function createAudio(base: string) {
         bus = made.createGain();
         bus.gain.value = enabled ? 1 : 0;
         bus.connect(made.destination);
-        for (const [name, count] of Object.entries(SOUNDS))
+        for (const [name, count] of Object.entries(VARIANT_COUNTS))
           for (let index = 0; index < count; index += 1)
             void load(made, `${name}_${index}`);
       }
@@ -130,7 +127,6 @@ export function createAudio(base: string) {
       enabled = next;
       if (bus) bus.gain.value = next ? 1 : 0;
     },
-    /** 멈춘 동안에는 나던 소리가 그 자리에 멎었다가 이어진다. */
     setRunning(next: boolean) {
       if (next === running) return;
       running = next;

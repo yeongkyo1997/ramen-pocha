@@ -39,8 +39,7 @@ const titleScreen = (): App => {
 let sound = store.sound();
 const audio = createAudio(import.meta.env.BASE_URL);
 audio.setEnabled(sound.sfx);
-/** 도장을 이미 찍은 정산의 아침. */
-let stamped: GameState['morning'] | undefined;
+let stampedMorning: GameState['morning'] | undefined;
 
 let app = titleScreen();
 const hud = createHud(hudRoot, {
@@ -92,8 +91,8 @@ function stamp() {
   if (app.screen !== 'game') return;
   const { state } = app;
   if (state.phase !== 'closing' || state.page !== 'money') return;
-  if (!state.payment?.paid || stamped === state.morning) return;
-  stamped = state.morning;
+  if (!state.payment?.paid || stampedMorning === state.morning) return;
+  stampedMorning = state.morning;
   audio.play({ sound: 'stamp' });
 }
 
