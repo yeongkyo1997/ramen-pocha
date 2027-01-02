@@ -111,7 +111,6 @@ const judge = (
 
 export const cookedMs = ({ boiledMs, drainMs }: Noodle) =>
   boiledMs + drainMs * DRAIN_COOK_RATE;
-/** 받침대에 건 면은 `RACK_HOLD_MS`를 넘긴 시간만큼만 더 붇는다. */
 export const hungNoodle = (
   { noodle, hungAt }: NonNullable<Rack>,
   now: number,

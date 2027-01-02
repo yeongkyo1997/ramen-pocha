@@ -178,11 +178,7 @@ function put(node: HTMLElement, rect: ScreenRect) {
   node.style.height = `${height}px`;
 }
 
-/**
- * 한 줄에 놓인 영역을 겹치지 않게 벌리되 옮기는 거리를 가장 작게 하고, `bottom` 아래로 내려가지 않게 올린다.
- * 돌려주는 순서는 받은 순서다.
- */
-function apart(rects: readonly ScreenRect[], bottom: number) {
+function spreadAboveBowls(rects: readonly ScreenRect[], bottom: number) {
   const boxes = rects.map(grown);
   const order = boxes
     .map((_, index) => index)
@@ -383,7 +379,7 @@ export function createCooking(
           rect: placement.tubs[topping],
         })),
       ].filter(({ node }) => !node.hidden);
-      const spread = apart(
+      const spread = spreadAboveBowls(
         row.map(({ rect }) => rect),
         Math.min(...placement.bowls.map(grown).map(({ y }) => y)),
       );
