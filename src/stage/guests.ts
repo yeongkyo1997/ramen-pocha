@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Night } from '../sim/game';
-import { createAnimals } from './animals';
+import { createAnimals, type Outfit } from './animals';
 import {
   type Actor,
   type Cast,
@@ -41,13 +41,14 @@ export function createGuests() {
   let cast: Cast | null = null;
   let shouts: THREE.Vector3[] = [];
   let today = 0;
+  let wearing: Outfit = 'none';
   let floor: Floor | undefined;
   let place: LinePlace = LINE.tall;
 
   function pose(actor: Actor, night: Floor) {
     const { arrivalIndex, spot, mood, moveStartedAt, animal } = actor;
     const { elapsed } = night;
-    const guest = shown.get(arrivalIndex) ?? spawn(animal);
+    const guest = shown.get(arrivalIndex) ?? spawn(animal, wearing);
     if (!shown.has(arrivalIndex)) {
       shown.set(arrivalIndex, guest);
       root.add(guest.mesh);
@@ -99,8 +100,9 @@ export function createGuests() {
 
   return {
     root,
-    show(day: number, night: Floor | undefined) {
+    show(day: number, night: Floor | undefined, outfit: Outfit) {
       today = day;
+      wearing = outfit;
       floor = night;
       update();
     },

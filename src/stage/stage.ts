@@ -17,6 +17,7 @@ import { createGuests } from './guests';
 import type { Pocha } from './pocha';
 import { createStreet, type StreetLook } from './street';
 import { createUpgrades } from './upgrades';
+import { WEATHERS, weatherOf } from './weather';
 
 type Light = StreetLook & {
   readonly sky: number;
@@ -319,7 +320,8 @@ export function createStage(
       pocha.setGlow(light.glow);
       street.show(light);
       const night = state?.phase === 'service' ? state.night : undefined;
-      guests.show(state?.day ?? 0, night);
+      const weather = WEATHERS[weatherOf(state)];
+      guests.show(state?.day ?? 0, night, weather.outfit);
       const gear = gearOf(state?.owned ?? []);
       cookware.show(night, gear);
       upgrades.show(gear, night?.kitchen, light.glow);
