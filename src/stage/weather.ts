@@ -19,27 +19,24 @@ const WEATHER_OF: Readonly<Record<SpecialDay, Weather>> = {
 
 type WeatherLook = {
   readonly outfit: Outfit;
-  /** 하늘을 덮는 구름의 색. 낮 준비는 day, 나머지는 night이다. */
-  readonly overcast: { readonly day: number; readonly night: number } | null;
+  readonly cloudColor: { readonly day: number; readonly night: number } | null;
   readonly sun: number;
   readonly ground: Ground;
   readonly steam: Steam;
-  /** 정면 시점에서 먼 곳이 흐려진다. */
-  readonly haze: boolean;
+  readonly frontHaze: boolean;
   readonly falls: 'rain' | 'snow' | null;
-  /** 바닥의 색색 불빛과 정면 시점의 등불 줄. */
-  readonly festive: boolean;
+  readonly festivalLights: boolean;
 };
 
 const FAIR = {
   outfit: 'none',
-  overcast: null,
+  cloudColor: null,
   sun: 1,
   ground: 'plain',
   steam: 'thin',
-  haze: false,
+  frontHaze: false,
   falls: null,
-  festive: false,
+  festivalLights: false,
 } as const satisfies WeatherLook;
 
 export const WEATHERS: Readonly<Record<Weather, WeatherLook>> = {
@@ -47,7 +44,7 @@ export const WEATHERS: Readonly<Record<Weather, WeatherLook>> = {
   rain: {
     ...FAIR,
     outfit: 'raincoat',
-    overcast: { day: 0x6a7080, night: 0x141a26 },
+    cloudColor: { day: 0x6a7080, night: 0x141a26 },
     sun: 0.3,
     ground: 'wet',
     falls: 'rain',
@@ -55,14 +52,14 @@ export const WEATHERS: Readonly<Record<Weather, WeatherLook>> = {
   snow: {
     ...FAIR,
     outfit: 'scarf',
-    overcast: { day: 0xb8bcc8, night: 0x1c2436 },
+    cloudColor: { day: 0xb8bcc8, night: 0x1c2436 },
     sun: 0.3,
     ground: 'snowy',
     steam: 'thick',
-    haze: true,
+    frontHaze: true,
     falls: 'snow',
   },
-  festival: { ...FAIR, festive: true },
+  festival: { ...FAIR, festivalLights: true },
 };
 
 const OUTDOORS: Readonly<Record<Phase, boolean>> = {
@@ -72,25 +69,23 @@ const OUTDOORS: Readonly<Record<Phase, boolean>> = {
   ending: false,
 };
 
-/** 시작 화면(state 없음)과 엔딩은 늘 맑다. */
 export function weatherOf(state: GameState | undefined): Weather {
   if (!state || !OUTDOORS[state.phase]) return 'clear';
   const special = specialOn(state);
   return special ? WEATHER_OF[special] : 'clear';
 }
 
-/** 천막 아래, 조리하는 곳과 앉은 손님 자리에는 비도 눈도 닿지 않는다. */
 export const underRoof = (x: number, z: number) =>
   Math.abs(x) < 1.05 && z > -0.85 && z < 0.95;
 
 type Street = 'kitchen' | 'front';
 
-// 주방 시점의 카메라와 포차 사이에는 내리지 않는다.
-const SPANS: Readonly<Record<Street, { x: number; from: number; to: number }>> =
-  {
-    kitchen: { x: 2.2, from: 0.98, to: 3.6 },
-    front: { x: 4, from: -1.9, to: 4 },
-  };
+const PRECIPITATION_AREA: Readonly<
+  Record<Street, { x: number; from: number; to: number }>
+> = {
+  kitchen: { x: 2.2, from: 0.98, to: 3.6 },
+  front: { x: 4, from: -1.9, to: 4 },
+};
 
 const DROPS = 420;
 const RINGS = 70;
@@ -146,7 +141,7 @@ function createPrecipitation() {
   const ripple = new THREE.Matrix4();
 
   function pour(view: Street, seconds: number) {
-    const { x: half, from, to } = SPANS[view];
+    const { x: half, from, to } = PRECIPITATION_AREA[view];
     const position = rain.geometry.getAttribute('position');
     let count = 0;
     for (const { across, deep, offset, speed } of drops) {
@@ -178,7 +173,7 @@ function createPrecipitation() {
   }
 
   function flurry(view: Street, seconds: number) {
-    const { x: half, from, to } = SPANS[view];
+    const { x: half, from, to } = PRECIPITATION_AREA[view];
     const position = snow.geometry.getAttribute('position');
     let count = 0;
     for (const [i, { across, deep, offset, speed }] of drops.entries()) {
@@ -235,7 +230,11 @@ function createLanterns() {
   );
 }
 
-const TINTS: readonly (readonly [x: number, z: number, radius: number])[] = [
+const FLOOR_GLOW_SPOTS: readonly (readonly [
+  x: number,
+  z: number,
+  radius: number,
+])[] = [
   [-1.5, 1.5, 0.8],
   [-0.4, 1.9, 0.9],
   [0.8, 1.5, 0.8],
@@ -248,9 +247,8 @@ const TINTS: readonly (readonly [x: number, z: number, radius: number])[] = [
   [-2, -1.1, 0.8],
 ];
 
-// 조명을 더하지 않고 바닥에 얇은 빛 원판을 더해 물들인다.
-function createTints() {
-  const pieces = TINTS.map(([x, z, radius], i) =>
+function createFloorGlow() {
+  const pieces = FLOOR_GLOW_SPOTS.map(([x, z, radius], i) =>
     painted(
       new THREE.PlaneGeometry(radius * 2, radius * 2)
         .rotateX(-Math.PI / 2)
@@ -266,7 +264,6 @@ function createTints() {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      fog: false,
     }),
   );
 }
@@ -275,25 +272,24 @@ export function createWeatherEffects() {
   const precipitation = createPrecipitation();
   const root = new THREE.Group();
   const lanterns = createLanterns();
-  const tints = createTints();
-  root.add(...precipitation.objects, lanterns, tints);
-  let festive = false;
+  const floorGlow = createFloorGlow();
+  root.add(...precipitation.objects, lanterns, floorGlow);
+  let festivalLights = false;
   let falls: WeatherLook['falls'] = null;
 
   return {
     root,
     show(look: WeatherLook, lamps: number) {
       falls = look.falls;
-      festive = look.festive;
-      tints.visible = festive;
-      tints.material.opacity = 0.55 * lamps;
+      festivalLights = look.festivalLights;
+      floorGlow.visible = festivalLights;
+      floorGlow.material.opacity = 0.55 * lamps;
       precipitation.rain.visible = precipitation.rings.visible =
         falls === 'rain';
       precipitation.snow.visible = falls === 'snow';
     },
     applyAfterView(view: Street, ms: number) {
-      // 주방 시점을 가리지 않게 등불 줄은 정면에서만 건다.
-      lanterns.visible = festive && view === 'front';
+      lanterns.visible = festivalLights && view === 'front';
       if (falls === 'rain') precipitation.pour(view, ms / 1000);
       if (falls === 'snow') precipitation.flurry(view, ms / 1000);
     },
