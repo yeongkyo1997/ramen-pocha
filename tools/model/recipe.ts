@@ -14,7 +14,7 @@ type Rule = {
 export const STATIC_NODE = 'cart';
 
 const POT = /^(pots|broth|pots_scallion|pots_oil)$/;
-const BASKET = /^(baskets|basket_handles|baskets_noodles)$/;
+const BASKET = /^(baskets|basket_handles)$/;
 const TUB = /^(tubs|scallion|chashu|eggs|toppings_.*)$/;
 
 const rules: readonly Rule[] = [
@@ -118,7 +118,10 @@ function box(
 
 export function nodeOf(body: Body, x: number): string {
   if (body.name === 'board') return 'board';
-  if (BASKET.test(body.name)) return x < 470 ? 'basket_left' : 'basket_right';
+  const side = x < 470 ? 'left' : 'right';
+  // 건지개가 비면 숨길 수 있게 면은 따로 둔다.
+  if (body.name === 'baskets_noodles') return `noodles_${side}`;
+  if (BASKET.test(body.name)) return `basket_${side}`;
   const rule = rules.find(
     (r) => r.bodies.test(body.name) && (!r.x || (x >= r.x[0] && x < r.x[1])),
   );

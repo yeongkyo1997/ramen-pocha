@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type GameState, isRunning, type Phase } from '../sim/game';
 import { applyPose, fitPose, mixPose, type View, views } from './camera';
+import { type Box, createCookware, HIT_BOXES } from './cookware';
 import { createGuests } from './guests';
 import type { Pocha } from './pocha';
 
@@ -38,9 +39,22 @@ const MAX_STEP_MS = 250;
 
 export type ScreenPoint = { readonly x: number; readonly y: number };
 
+export type ScreenRect = ScreenPoint & {
+  readonly width: number;
+  readonly height: number;
+};
+
+/** 3D 물건이 화면에서 있는 곳. 버튼을 그 위에 놓는다. */
+export type Placement = {
+  readonly seats: readonly ScreenPoint[];
+  readonly baskets: readonly ScreenRect[];
+  readonly bowls: readonly ScreenRect[];
+  readonly pot: ScreenRect;
+};
+
 type Listeners = {
   onTime(ms: number): void;
-  onDraw(seats: readonly ScreenPoint[]): void;
+  onDraw(placement: Placement): void;
 };
 
 export function createStage(
@@ -66,7 +80,8 @@ export function createStage(
   );
   ground.rotation.x = -Math.PI / 2;
   const guests = createGuests();
-  scene.add(ambient, sun, ground, pocha.root, guests.root);
+  const cookware = createCookware(pocha.root);
+  scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
 
   let shown: Phase | undefined;
   let blend = 0;
@@ -105,13 +120,35 @@ export function createStage(
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
+    cookware.apply();
     renderer.render(scene, camera);
-    listeners.onDraw(
-      guests.headAnchors.map((anchor) => {
-        const { x, y } = anchor.clone().project(camera);
-        return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height };
-      }),
-    );
+
+    const onScreen = (point: THREE.Vector3): ScreenPoint => {
+      const { x, y } = point.clone().project(camera);
+      return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height };
+    };
+    const around = ([min, max]: Box): ScreenRect => {
+      const corners = Array.from({ length: 8 }, (_, i) =>
+        onScreen(
+          new THREE.Vector3(
+            i & 1 ? max[0] : min[0],
+            i & 2 ? max[1] : min[1],
+            i & 4 ? max[2] : min[2],
+          ),
+        ),
+      );
+      const xs = corners.map((corner) => corner.x);
+      const ys = corners.map((corner) => corner.y);
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+    };
+    listeners.onDraw({
+      seats: guests.headAnchors.map(onScreen),
+      baskets: HIT_BOXES.baskets.map(around),
+      bowls: HIT_BOXES.bowls.map(around),
+      pot: around(HIT_BOXES.pot),
+    });
   }
 
   function keepTime(now: number) {
@@ -156,6 +193,7 @@ export function createStage(
       sun.intensity = light.sun;
       pocha.setGlow(light.glow);
       guests.show(state.phase === 'service' ? state.night.seats : undefined);
+      cookware.show(state.phase === 'service' ? state.night : undefined);
       running = isRunning(state);
       if (!running) clock = undefined;
 
