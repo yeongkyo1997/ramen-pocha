@@ -1,5 +1,9 @@
 import type { Action, GameState, Night, Phase, SeatIndex } from '../sim/game';
-import { GAME_HOUR_MS, nightMs, OPENING_HOUR } from '../sim/rules';
+import { GAME_HOUR_MS, nightMs, OPENING_HOUR, PREP_SLOTS } from '../sim/rules';
+import { sellable } from '../sim/stock';
+import { button, element, setText, won } from './dom';
+import { createLedger, createNote } from './ledger';
+import { createOpenCheck, createPrepPanel } from './prep';
 
 const PHASE_LABEL: Record<Phase, string> = {
   prep: '낮 준비',
@@ -7,17 +11,24 @@ const PHASE_LABEL: Record<Phase, string> = {
   closing: '마감 정산',
 };
 
-const won = (amount: number) => `${amount.toLocaleString('ko-KR')}원`;
+const NOON = 12;
 
-function clockText(elapsed: number) {
-  const minutes =
-    OPENING_HOUR * 60 + Math.floor((elapsed / GAME_HOUR_MS) * 6) * 10;
+function clockText(minutes: number) {
   const hour = Math.floor(minutes / 60);
-  const name = hour < 21 ? '저녁' : '밤';
+  const name = hour < 18 ? '낮' : hour < 21 ? '저녁' : '밤';
   return `${name} ${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
-function notice(day: number, night: Night) {
+const timeOfDay = (state: GameState) => {
+  if (state.phase === 'prep')
+    return clockText((NOON + PREP_SLOTS - state.slots) * 60);
+  if (state.phase === 'closing') return '';
+  const passed = Math.floor((state.night.elapsed / GAME_HOUR_MS) * 6) * 10;
+  return clockText(OPENING_HOUR * 60 + passed);
+};
+
+function notice(day: number, night: Night, soldOut: boolean) {
+  if (soldOut) return '간장 라멘 품절 · 마지막 주문';
   if (night.lastCall) return '마지막 주문 · 새 손님을 받지 않아요';
   return night.elapsed >= nightMs(day) - GAME_HOUR_MS
     ? '마감 1시간 전이에요'
@@ -28,87 +39,105 @@ export function createHud(
   root: HTMLElement,
   dispatch: (action: Action) => void,
 ) {
-  function element<K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className: string,
-    parent: HTMLElement,
-    text = '',
-  ) {
-    const node = document.createElement(tag);
-    node.className = className;
-    node.textContent = text;
-    parent.append(node);
-    return node;
-  }
-
-  function button(
-    label: string,
-    action: Action,
-    parent: HTMLElement,
-    className = '',
-  ) {
-    const node = element('button', className, parent, label);
-    node.type = 'button';
-    node.onclick = () => dispatch(action);
-    return node;
-  }
+  let current: GameState;
+  let shown: 'ledger' | 'check' | undefined;
+  const toggle = (next: typeof shown) => {
+    shown = shown === next ? undefined : next;
+    paint();
+  };
+  const send = (label: string, action: Action, parent: HTMLElement) =>
+    button(label, () => dispatch(action), parent);
 
   const bar = element('div', 'bar', root);
-  const status = element('p', 'status', bar);
+  const who = element('div', '', bar);
+  element('span', 'badge', who, '만드는 중');
+  const status = element('p', 'status', who);
   const actions = element('div', 'actions', bar);
-  const open = button('장사 시작', { kind: 'openShop' }, actions);
-  const stop = button('그만 받기', { kind: 'stopSeating' }, actions);
-  const pause = button('멈춤', { kind: 'pause' }, actions);
+  const book = button('장부', () => toggle('ledger'), actions, 'ghost');
+  const open = button(
+    '장사 시작',
+    () => {
+      if (current.phase !== 'prep') return;
+      if (current.slots > 0 || sellable(current.stock) === 0) toggle('check');
+      else dispatch({ kind: 'openShop' });
+    },
+    actions,
+  );
+  const stop = send('그만 받기', { kind: 'stopSeating' }, actions);
+  const pause = send('멈춤', { kind: 'pause' }, actions);
   const warning = element('p', 'notice', root);
   warning.setAttribute('role', 'status');
 
   const seats = ([0, 1, 2] as const satisfies readonly SeatIndex[]).map(
-    (seat) => button('', { kind: 'serve', seat }, root, 'seat'),
+    (seat) => button('', () => dispatch({ kind: 'serve', seat }), root, 'seat'),
   );
 
   const summary = element('div', 'summary', root);
   const earned = element('p', 'earned', summary);
   const total = element('p', '', summary);
-  button('다음 날로', { kind: 'startNextDay' }, summary);
+  const ranOut = element('p', '', summary, '간장 라멘이 품절이었어요');
+  send('다음 날로', { kind: 'startNextDay' }, summary);
+
+  const prep = createPrepPanel(root, dispatch);
+  const note = createNote(root);
+  const ledger = createLedger(root, dispatch, () => toggle(undefined));
+  const check = createOpenCheck(
+    root,
+    () => dispatch({ kind: 'openShop' }),
+    () => toggle(undefined),
+  );
 
   const cover = element('div', 'cover', root);
   element('p', '', cover, '잠시 멈췄어요');
-  const resume = button('이어하기', { kind: 'resume' }, cover);
+  const resume = send('이어하기', { kind: 'resume' }, cover);
 
-  const setText = (node: HTMLElement, text: string) => {
-    if (node.textContent !== text) node.textContent = text;
-  };
+  function paint() {
+    const state = current;
+    const night = state.phase === 'service' ? state.night : undefined;
+    const time = timeOfDay(state);
+    const money = time ? `${won(state.money)} · ${time}` : won(state.money);
+    setText(status, `${state.day}일차 · ${PHASE_LABEL[state.phase]}\n${money}`);
+
+    book.hidden = state.phase === 'closing';
+    book.setAttribute('aria-expanded', String(shown === 'ledger'));
+    prep.render(state);
+    note.render(state, Boolean(night) && shown === 'ledger');
+    ledger.render(state, state.phase === 'prep' && shown === 'ledger');
+    check.render(state, shown === 'check');
+
+    open.hidden = state.phase !== 'prep';
+    stop.hidden = !night || night.lastCall;
+    pause.hidden = !night;
+
+    const soldOut = sellable(state.stock) === 0;
+    setText(warning, night ? notice(state.day, night, soldOut) : '');
+    warning.hidden = !warning.textContent;
+
+    seats.forEach((node, index) => {
+      const seat = night?.seats[index];
+      node.hidden = !seat;
+      node.disabled = seat?.kind !== 'waiting';
+      if (seat)
+        setText(node, seat.kind === 'waiting' ? '라멘 내기' : '먹는 중');
+    });
+
+    summary.hidden = state.phase !== 'closing';
+    if (state.phase === 'closing') {
+      setText(earned, `오늘 번 돈 ${won(state.earned)}`);
+      setText(total, `가진 돈 ${won(state.money)}`);
+      ranOut.hidden = !soldOut;
+    }
+
+    const opening = cover.hidden && Boolean(night?.paused);
+    cover.hidden = !night?.paused;
+    if (opening) resume.focus();
+  }
 
   return {
     render(state: GameState) {
-      const night = state.phase === 'service' ? state.night : undefined;
-      const head = `${state.day}일차 · ${PHASE_LABEL[state.phase]} · ${won(state.money)}`;
-      setText(status, night ? `${head}\n${clockText(night.elapsed)}` : head);
-
-      open.hidden = state.phase !== 'prep';
-      stop.hidden = !night || night.lastCall;
-      pause.hidden = !night;
-
-      setText(warning, night ? notice(state.day, night) : '');
-      warning.hidden = !warning.textContent;
-
-      seats.forEach((node, index) => {
-        const seat = night?.seats[index];
-        node.hidden = !seat;
-        node.disabled = seat?.kind !== 'waiting';
-        if (seat)
-          setText(node, seat.kind === 'waiting' ? '라멘 내기' : '먹는 중');
-      });
-
-      summary.hidden = state.phase !== 'closing';
-      if (state.phase === 'closing') {
-        setText(earned, `오늘 번 돈 ${won(state.earned)}`);
-        setText(total, `가진 돈 ${won(state.money)}`);
-      }
-
-      const opening = cover.hidden && Boolean(night?.paused);
-      cover.hidden = !night?.paused;
-      if (opening) resume.focus();
+      if (state.phase !== current?.phase) shown = undefined;
+      current = state;
+      paint();
     },
     place(points: readonly { readonly x: number; readonly y: number }[]) {
       seats.forEach((node, index) => {

@@ -1,0 +1,94 @@
+import { type Action, type GameState, reduce } from '../sim/game';
+import { BUNDLES, PREP_SLOTS, type Topping } from '../sim/rules';
+import { sellable } from '../sim/stock';
+import { button, element, setText } from './dom';
+
+const CUT_LABEL: Readonly<Record<Topping, string>> = {
+  negi: '파 손질',
+  egg: '달걀 손질',
+};
+
+export function createPrepPanel(
+  root: HTMLElement,
+  dispatch: (action: Action) => void,
+) {
+  const panel = element('div', 'panel', root);
+  const head = element('div', 'panel-head', panel);
+  const slots = element('p', 'slots', head);
+  const pips = Array.from({ length: PREP_SLOTS }, () =>
+    element('span', 'pip', slots),
+  );
+  const slotText = element('span', '', slots);
+  const bowls = element('p', '', head);
+  const jobs = element('div', 'jobs', panel);
+
+  function job(name: string, action: Action) {
+    const node = button('', () => dispatch(action), jobs, 'job');
+    element('span', '', node, name);
+    const cost = element('small', '', node);
+    return { node, cost, action };
+  }
+
+  const cuts = (['negi', 'egg'] as const).map((item) => ({
+    item,
+    ...job(CUT_LABEL[item], { kind: 'prep', ingredient: item }),
+  }));
+  const broth = job('육수 올리기', { kind: 'boilBroth' });
+
+  return {
+    render(state: GameState) {
+      panel.hidden = state.phase !== 'prep';
+      if (state.phase !== 'prep') return;
+      const { stock } = state;
+      pips.forEach((pip, index) => {
+        pip.classList.toggle('used', index >= state.slots);
+      });
+      setText(slotText, `남은 칸 ${state.slots}`);
+      setText(bowls, `팔 수 있는 라멘 ${sellable(stock)}그릇`);
+      for (const { item, node, cost, action } of cuts) {
+        const count = Math.min(stock[item], BUNDLES[item].amount);
+        node.disabled = reduce(state, action) === state;
+        setText(cost, count ? `1칸 · ${count}개` : '1칸 · 생 재료 없음');
+      }
+      broth.node.disabled = reduce(state, broth.action) === state;
+      setText(
+        broth.cost,
+        stock.bone === 0
+          ? '1칸 · 뼈 없음'
+          : stock.broth > 0 && !broth.node.disabled
+            ? `1칸 · 남은 ${stock.broth}그릇 버림`
+            : '1칸',
+      );
+    },
+  };
+}
+
+export function createOpenCheck(
+  root: HTMLElement,
+  open: () => void,
+  cancel: () => void,
+) {
+  const shade = element('div', 'shade', root);
+  const box = element('div', 'confirm', shade);
+  box.setAttribute('role', 'alertdialog');
+  box.setAttribute('aria-label', '가게 열기 확인');
+  const message = element('p', '', box);
+  const choices = element('div', 'choices', box);
+  const back = button('더 준비하기', cancel, choices, 'ghost');
+  button('가게 열기', open, choices);
+
+  return {
+    render(state: GameState, asking: boolean) {
+      const opening = shade.hidden && asking;
+      shade.hidden = !asking;
+      if (state.phase !== 'prep') return;
+      setText(
+        message,
+        sellable(state.stock) === 0
+          ? '팔 수 있는 라멘이 없어요.\n지금 열면 바로 마감해요.'
+          : `아직 칸이 ${state.slots}개 남았어요.\n가게를 열까요?`,
+      );
+      if (opening) back.focus();
+    },
+  };
+}
