@@ -2,6 +2,7 @@ import { brothAhead, type Pot } from './pot';
 import { guestsPerNight } from './reputation';
 import {
   BUNDLES,
+  CREDIT_SERVINGS,
   type Ingredient,
   POT_SERVINGS,
   SOY_RAMEN,
@@ -72,11 +73,40 @@ export function suggestOrder(
   from: SupplierId,
 ): { readonly order: Order; readonly short: boolean } {
   const guests = guestsPerNight({ day, reputation, repaid });
+  return fill(stock, pot, guests, from, money);
+}
+
+export function creditOrder({
+  money,
+  stock,
+  pot,
+}: {
+  readonly money: number;
+  readonly stock: Stock;
+  readonly pot: Pot;
+}): Order | null {
+  const { order } = fill(
+    stock,
+    pot,
+    CREDIT_SERVINGS,
+    'wholesale',
+    Number.POSITIVE_INFINITY,
+  );
+  return orderCost(order, 'wholesale') > money ? order : null;
+}
+
+function fill(
+  stock: Stock,
+  pot: Pot,
+  target: number,
+  from: SupplierId,
+  money: number,
+): { readonly order: Order; readonly short: boolean } {
   const order = { ...NO_ORDER };
   const ready = (item: Ingredient) =>
     servings[item](stock, pot) + order[item] * servingsPerBundle(item);
   for (;;) {
-    const [least] = INGREDIENTS.filter((item) => ready(item) < guests).sort(
+    const [least] = INGREDIENTS.filter((item) => ready(item) < target).sort(
       (a, b) => ready(a) - ready(b),
     );
     if (!least) return { order, short: false };

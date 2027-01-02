@@ -38,6 +38,7 @@ export const FRESHNESS_LEAST = { fresh: 70, okay: 50 } as const;
 
 export const PREP_SLOTS = 6;
 export const POT_SERVINGS = 10;
+export const CREDIT_SERVINGS = 6;
 /** 끓인 칸이 1부터 6일 때 뼈의 품질에 곱한다. */
 export const SIMMER: readonly number[] = [0.7, 0.8, 0.87, 0.93, 0.97, 1];
 export const REBOIL_MS = 40_000;
