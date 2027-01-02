@@ -31,8 +31,7 @@ const MUSIC_VOLUME = 0.5;
 
 type Loop = { source: AudioBufferSourceNode; gain: GainNode; level: number };
 
-/** 붓는 소리는 손을 따라 바로 나고 짧게 끊긴다. 돌려주는 값은 걸리는 초다. */
-function fade(
+function fadeAndGetSeconds(
   name: BedName | 'music',
   gain: AudioParam,
   to: number,
@@ -65,8 +64,6 @@ export function createAudio(base: string) {
   const buffers = new Map<string, AudioBuffer>();
   const turns = new Map<SoundName, number>();
   const busyUntil = new Map<SoundName, number>();
-
-  /** 파일이 없거나 풀 수 없으면 undefined다. */
   async function decode(
     into: AudioContext,
     path: string,
@@ -148,13 +145,13 @@ export function createAudio(base: string) {
   function setLevel(name: BedName | 'music', loop: Loop, level: number) {
     if (!context || loop.level === level) return;
     loop.level = level;
-    fade(name, loop.gain.gain, level, context.currentTime);
+    fadeAndGetSeconds(name, loop.gain.gain, level, context.currentTime);
   }
 
   function stopLoop(name: BedName | 'music', { source, gain }: Loop) {
     if (!context) return;
     const at = context.currentTime;
-    source.stop(at + fade(name, gain.gain, 0, at));
+    source.stop(at + fadeAndGetSeconds(name, gain.gain, 0, at));
   }
 
   function syncBeds() {

@@ -18,7 +18,7 @@ import { createDecor } from './decor';
 import {
   type Crowd,
   crowdOf,
-  type EndingSight,
+  type EndingSoundState,
   endingFrame,
   MOMENT_MS,
   RECORD_MOMENT,
@@ -150,7 +150,7 @@ type Listeners = {
   onTime(ms: number): void;
   onDraw(placement: Placement): void;
   coveredByPanel(): { readonly right: number; readonly bottom: number };
-  onEndingChange(prev: EndingSight, next: EndingSight): void;
+  onEndingChange(prev: EndingSoundState, next: EndingSoundState): void;
 };
 
 const POCHA_LANTERNS = 4;
@@ -236,13 +236,7 @@ export function createStage(
   let ending: { outcome: Ending; crowd: Crowd } | undefined;
   let moment = 0;
   let endingMs = 0;
-  let sight: EndingSight | undefined;
-
-  function report(next: EndingSight) {
-    const prev = sight;
-    sight = next;
-    if (prev) listeners.onEndingChange(prev, next);
-  }
+  let sight: EndingSoundState | undefined;
   let shown: Scene | undefined;
   let weather = WEATHERS.clear;
   let blend = 0;
@@ -285,6 +279,12 @@ export function createStage(
     const t = Math.min(elapsed / leg.ms, 1);
     blend = THREE.MathUtils.lerp(from, leg.to, t * t * (3 - 2 * t));
     if (t === 1) travel(legs.slice(1));
+  }
+
+  function report(next: EndingSoundState) {
+    const prev = sight;
+    sight = next;
+    if (prev) listeners.onEndingChange(prev, next);
   }
 
   function drawEnding(wide: boolean) {
@@ -446,7 +446,10 @@ export function createStage(
     playMoment(index: number) {
       moment = index;
       endingMs = index * MOMENT_MS;
-      if (index === 0) decor.hideCaughtUpDecor();
+      if (index === 0) {
+        decor.hideCaughtUpDecor();
+        sight = undefined;
+      }
       wake();
     },
     render(app: App) {

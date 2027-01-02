@@ -1,6 +1,4 @@
 #!/bin/bash
-# public/music의 곡을 다시 만든다. ACE Music V1 Flash(acemusic)와 ffmpeg가 필요하고 20분쯤 걸린다.
-# 사용법: bash tools/sound/music.sh
 set -euo pipefail
 dest="$(cd "$(dirname "$0")/../.." && pwd)/public/music"
 work=$(mktemp -d)
@@ -28,27 +26,25 @@ acemusic run "calm lo-fi hip hop, warm nylon guitar and soft electric piano, lig
   --plan day.plan --duration 140 --seed 11 --abc --score-output day.abc -o day.flac
 acemusic run "slow lo-fi, solo felt piano, soft vinyl crackle, no drums, tired but content, end of the night, 64 BPM, instrumental" \
   --plan closing.plan --duration 140 --seed 14 -o closing.flac
-# 엔딩 곡은 낮 곡의 악보를 따르고 편성만 따뜻하게 바꾼다.
 acemusic run "warm nostalgic lo-fi, the same gentle melody on nylon guitar and felt piano with soft strings, mellow upright bass, brushed drums, golden evening glow, content and celebratory, 76 BPM, instrumental" \
   --score day.abc --duration 140 --seed 11 -o warm.flac
 
-# loop 이름 BPM 마디수: 앞 두 마디(도입)를 버리고 마디 수만큼 자른 뒤,
-# 뒤에 이어지는 한 마디를 첫 마디에 겹쳐 이음매 없이 반복되게 만든다.
-loop() {
+loop_seamlessly() {
+  local name=$1 bpm=$2 bars=$3 intro_bars=2
   local bar start head end tail
-  bar=$(echo "scale=6; 240/$2" | bc)
-  start=$(echo "scale=6; 2*$bar" | bc)
+  bar=$(echo "scale=6; 240/$bpm" | bc)
+  start=$(echo "scale=6; $intro_bars*$bar" | bc)
   head=$(echo "scale=6; $start+$bar" | bc)
-  end=$(echo "scale=6; $start+$3*$bar" | bc)
+  end=$(echo "scale=6; $start+$bars*$bar" | bc)
   tail=$(echo "scale=6; $end+$bar" | bc)
-  ffmpeg -y -v error -i "$1.flac" -filter_complex "
+  ffmpeg -y -v error -i "$name.flac" -filter_complex "
     [0:a]atrim=$end:$tail,asetpts=N/SR/TB[t];
     [0:a]atrim=$start:$head,asetpts=N/SR/TB[h];
     [t][h]acrossfade=d=$bar:c1=qsin:c2=qsin[x];
     [0:a]atrim=$head:$end,asetpts=N/SR/TB[b];
     [x][b]concat=n=2:v=0:a=1,loudnorm=I=-18:TP=-2:LRA=11[o]
-  " -map "[o]" -ar 44100 -b:a 128k "$dest/$1.mp3"
+  " -map "[o]" -ar 44100 -b:a 128k "$dest/$name.mp3"
 }
-loop day 77 38
-loop closing 62 31
-loop warm 77 38
+loop_seamlessly day 77 38
+loop_seamlessly closing 62 31
+loop_seamlessly warm 77 38

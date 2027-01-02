@@ -42,8 +42,7 @@ export type EndingFrame = {
   readonly visitors: readonly Visitor[];
 };
 
-/** 소리를 낼 때 보는, 화면에 지금 보이는 것. */
-export type EndingSight = {
+export type EndingSoundState = {
   readonly ending: Ending;
   readonly litLanterns: number;
   readonly shutterRaised: number;

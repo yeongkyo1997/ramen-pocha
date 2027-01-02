@@ -17,7 +17,7 @@ import {
   TOPPINGS,
   type Topping,
 } from '../sim/rules';
-import type { EndingSight } from '../stage/ending';
+import type { EndingSoundState } from '../stage/ending';
 import { FIDGET_MS } from '../stage/gesture';
 
 export const VARIANT_COUNTS = {
@@ -103,7 +103,6 @@ const TOPPING_SOUND: Readonly<Record<Topping, SoundName>> = {
 const bonesCues = (prev: GameState, next: GameState): Cue[] =>
   next.stock.bone < prev.stock.bone ? [{ sound: 'bones' }] : [];
 
-// 초롱은 결말이 향하는 쪽으로 바뀔 때만 소리가 난다. 장면을 처음부터 다시 볼 때는 조용하다.
 const LANTERN_CUE: Readonly<
   Record<Ending, { readonly sound: SoundName; readonly toward: 1 | -1 }>
 > = {
@@ -112,7 +111,10 @@ const LANTERN_CUE: Readonly<
   shop: { sound: 'lantern-on', toward: 1 },
 };
 
-export function endingCues(prev: EndingSight, next: EndingSight): Cue[] {
+export function endingCues(
+  prev: EndingSoundState,
+  next: EndingSoundState,
+): Cue[] {
   const { sound, toward } = LANTERN_CUE[next.ending];
   const cues: Cue[] = [];
   const changed = (next.litLanterns - prev.litLanterns) * toward > 0;
