@@ -3,7 +3,6 @@ import { type Pot, strength } from '../sim/pot';
 import {
   BROTHS,
   type BrothId,
-  BUNDLES,
   DELEGATE_LEAST,
   DELEGATE_SHARE,
   PREP_SLOTS,
@@ -11,7 +10,7 @@ import {
   type Topping,
 } from '../sim/rules';
 import { brothsOf, gearOf } from '../sim/shop';
-import { sellable } from '../sim/stock';
+import { cutCount, sellable } from '../sim/stock';
 import { button, element, setText } from './dom';
 import { brothFreshnessText, usesChashu } from './ledger';
 import { BROTH_NAME } from './names';
@@ -94,10 +93,7 @@ export function createPrepPanel(
         delegate.node.disabled = reduce(state, delegate.action) === state;
         if (best !== null)
           setText(delegate.cost, `${Math.round(best * DELEGATE_SHARE)}점`);
-        const count = Math.min(
-          stock[item],
-          BUNDLES[item].amount * gearOf(state.owned).cutBundles,
-        );
+        const count = cutCount(state, item);
         node.disabled = reduce(state, action) === state;
         setText(cost, count ? `1칸 · ${count}개` : '1칸 · 생 재료 없음');
       }
