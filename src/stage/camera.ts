@@ -22,7 +22,7 @@ const SEAT_TOPS: Box = [
 ];
 const SEATED_GUESTS: Box = [
   [-0.68, 0.8, 0.68],
-  [0.68, 1.3, 0.92],
+  [0.68, 1.5, 0.92],
 ];
 const POTS: Box = [
   [-0.73, 0.93, 0.08],
