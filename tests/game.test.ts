@@ -21,7 +21,6 @@ function night(state: GameState) {
   return state.night;
 }
 
-/** 0.1초씩 흘리며 온 손님을 바로 받는다. 마감까지 걸린 시간과 받은 수를 센다. */
 function serveAll(start: GameState) {
   let state = start;
   let served = 0;
@@ -162,13 +161,31 @@ test('맞지 않는 행동은 같은 상태 객체를 돌려준다', () => {
   expect(reduce(eating, { kind: 'serve', seat: 0 })).toBe(eating);
 });
 
+test('손님이 나가는 순간에 온 손님은 그 자리에 앉는다', () => {
+  const state = open();
+  const leaving = { kind: 'waiting', leavesAt: 1_000 } as const;
+  const full: GameState = {
+    ...state,
+    phase: 'service',
+    night: {
+      ...night(state),
+      arrivals: [1_000],
+      seats: [leaving, leaving, leaving],
+    },
+  };
+  expect(night(run(full, tick(1_000))).seats).toEqual([
+    { kind: 'waiting', leavesAt: 46_000 },
+    null,
+    null,
+  ]);
+});
+
 test('같은 시드와 같은 행동은 같은 결과를 낸다', () => {
   expect(serveAll(open())).toEqual(serveAll(open()));
   expect(open(1)).not.toEqual(open(2));
 });
 
 test('같은 시간을 다르게 쪼개 보내도 결과가 같다', () => {
-  /** 정해진 시각마다 세 자리를 모두 받아 본다. 그 사이의 시간은 step씩 쪼갠다. */
   const play = (step: number) => {
     let state = open();
     let now = 0;

@@ -34,15 +34,12 @@ const OPENING: readonly Leg[] = [
   { to: BLEND.kitchen, ms: 900 },
 ];
 
-/** 프레임이 이보다 늦으면 밤의 시계는 그만큼만 간다. */
 const MAX_STEP_MS = 250;
 
 export type ScreenPoint = { readonly x: number; readonly y: number };
 
 type Listeners = {
-  /** 밤의 시계가 흐른 시간(1ms 단위 정수). */
   onTime(ms: number): void;
-  /** 그린 뒤의 손님 자리 위치(CSS px). */
   onDraw(seats: readonly ScreenPoint[]): void;
 };
 
@@ -110,14 +107,13 @@ export function createStage(
       node.visible = !hidden.includes(node.name);
     renderer.render(scene, camera);
     listeners.onDraw(
-      guests.anchors.map((anchor) => {
+      guests.headAnchors.map((anchor) => {
         const { x, y } = anchor.clone().project(camera);
         return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height };
       }),
     );
   }
 
-  /** 카메라가 움직이는 동안에는 밤의 시계가 가지 않는다. */
   function keepTime(now: number) {
     if (!running || legs.length) {
       clock = undefined;

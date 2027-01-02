@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Seats } from '../sim/game';
 
-/** 화면 왼쪽부터. 주방 시점에서는 +X가 왼쪽이다. */
 const SEAT_X = [0.54, 0, -0.54] as const;
 const SEAT_Z = 0.8;
 const COLORS = [0x5b7fa6, 0x7a9a5c, 0xa66a8f] as const;
@@ -41,7 +40,6 @@ export function createGuests() {
         served.visible = seat?.kind === 'eating';
       });
     },
-    /** 손님 머리 위의 자리. 버튼을 얹는다. */
-    anchors: SEAT_X.map((x) => new THREE.Vector3(x, 1.3, SEAT_Z)),
+    headAnchors: SEAT_X.map((x) => new THREE.Vector3(x, 1.3, SEAT_Z)),
   };
 }
