@@ -48,17 +48,19 @@ const servingsPerBundle = (item: Ingredient) =>
 export function suggestOrder({
   day,
   reputation,
+  repaid,
   money,
   stock,
   pot,
 }: {
   readonly day: number;
   readonly reputation: number;
+  readonly repaid: number;
   readonly money: number;
   readonly stock: Stock;
   readonly pot: Pot;
 }): { readonly order: Order; readonly short: boolean } {
-  const guests = guestsPerNight(day, reputation);
+  const guests = guestsPerNight({ day, reputation, repaid });
   const order = { ...NO_ORDER };
   const ready = (item: Ingredient) =>
     servings[item](stock, pot) + order[item] * servingsPerBundle(item);

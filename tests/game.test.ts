@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { endingOf } from '../src/sim/debt';
 import {
   type Action,
   type GameState,
@@ -1582,4 +1583,183 @@ test('정산은 번 돈 장부터 보고 장을 넘길 수 있다', () => {
   expect(closed(turned).page).toBe('reputation');
   const service = open();
   expect(reduce(service, { kind: 'turnPage', page: 'money' })).toBe(service);
+});
+
+/** 손질 재료와 육수를 넉넉히 둔 아침. 돈과 빚만 시험하려고 손질은 건너뛴다. */
+const stocked = (state: GameState): GameState => ({
+  ...state,
+  stock: {
+    noodle: 99,
+    negi: 0,
+    egg: 0,
+    bone: 9,
+    cutNegi: 99,
+    cutEgg: 99,
+  },
+  pot: { servings: 10, boneQuality: 75, simmered: 6, lit: true },
+});
+
+/** 손님을 받지 않고 그날을 마감한다. */
+const idleDay = (state: GameState) =>
+  run(stocked(state), { kind: 'openShop' }, { kind: 'stopSeating' });
+
+const busyDay = (state: GameState) =>
+  serveAll(run(stocked(state), { kind: 'openShop' })).state;
+
+const nextDay = (state: GameState) => run(state, { kind: 'startNextDay' });
+
+/** `day`의 마감까지 간다. */
+const playTo = (
+  day: number,
+  play: (state: GameState) => GameState,
+  start: GameState = newCampaign(SEED),
+) => {
+  let state = play(start);
+  while (state.day < day) state = play(nextDay(state));
+  return closed(state);
+};
+
+const morning = (day: number, money: number, repaid = 0): GameState => ({
+  ...newCampaign(SEED),
+  day,
+  money,
+  repaid,
+});
+
+const ended = (state: GameState) => {
+  const done = run(state, { kind: 'finish' });
+  if (done.phase !== 'ending') throw new Error(`엔딩이 아님: ${done.phase}`);
+  return done;
+};
+
+test('12일을 장사하면 빚을 다 갚고 가게를 마련한다', () => {
+  const last = playTo(12, busyDay);
+  const end = ended(last);
+  expect(end.repaid).toBe(1_100_000);
+  expect(endingOf(end)).toBe('shop');
+  expect(end.record.bowls).toBeGreaterThan(100);
+  expect(end.record.best).toBeGreaterThan(0);
+  expect(end.record.best).toBeLessThanOrEqual(end.record.bowls);
+});
+
+test('12일을 손님 없이 보내면 가진 돈만 내고 못 갚는다', () => {
+  const end = ended(playTo(12, idleDay));
+  expect(end).toMatchObject({ money: 0, repaid: 30_000 });
+  expect(endingOf(end)).toBe('unpaid');
+});
+
+test('빚을 다 갚고 보증금이 모자라면 다 갚음이다', () => {
+  const end = ended(playTo(12, idleDay, morning(1, 1_200_000)));
+  expect(end).toMatchObject({ money: 100_000, repaid: 1_100_000 });
+  expect(endingOf(end)).toBe('paid');
+});
+
+test('빚을 다 갚고 280,000원부터 가게 마련이다', () => {
+  for (const [money, left, ending] of [
+    [980_000, 280_000, 'shop'],
+    [979_999, 279_999, 'paid'],
+    [699_999, 0, 'unpaid'],
+  ] as const) {
+    const end = ended(idleDay(morning(12, money, 400_000)));
+    expect(end.money).toBe(left);
+    expect(endingOf(end)).toBe(ending);
+  }
+});
+
+test('갚는 날에만 갚고, 모자란 금액은 벌금 없이 다음 갚는 날에 더한다', () => {
+  const third = playTo(3, idleDay, morning(1, 60_000));
+  expect(third).toMatchObject({ money: 60_000, repaid: 0, payment: null });
+  const fourth = playTo(4, idleDay, nextDay(third));
+  expect(fourth).toMatchObject({
+    money: 0,
+    repaid: 60_000,
+    payment: { due: 100_000, paid: 60_000 },
+  });
+  const eighth = playTo(8, idleDay, {
+    ...nextDay(fourth),
+    money: 500_000,
+  });
+  expect(eighth).toMatchObject({
+    money: 160_000,
+    repaid: 400_000,
+    payment: { due: 340_000, paid: 340_000 },
+  });
+  expect(playTo(12, idleDay, nextDay(eighth)).payment).toEqual({
+    due: 700_000,
+    paid: 160_000,
+  });
+});
+
+test('4, 8일째 몫을 갚으면 손님이 한 명씩 늘고 늦게 따라잡아도 얻는다', () => {
+  const guestsWith = (repaid: number, day = 9) =>
+    night(
+      run(stocked({ ...morning(day, 0, repaid), reputation: 0 }), {
+        kind: 'openShop',
+      }),
+    ).arrivals.length;
+  for (const [repaid, count] of [
+    [0, 8],
+    [99_999, 8],
+    [100_000, 9],
+    [399_999, 9],
+    [400_000, 10],
+    [1_100_000, 10],
+  ] as const)
+    expect(guestsWith(repaid)).toBe(count);
+  expect(guestsWith(0, 1)).toBe(6);
+
+  const late = playTo(8, idleDay, morning(5, 400_000));
+  expect(late.repaid).toBe(400_000);
+  expect(
+    night(run(stocked(nextDay(late)), { kind: 'openShop' })).arrivals,
+  ).toHaveLength(10);
+});
+
+test('낮의 자동 주문은 빚을 갚아 늘어난 손님까지 채운다', () => {
+  const state = { ...morning(9, 100_000, 400_000), reputation: 0 };
+  expect(suggestOrder(state).order.egg).toBe(1);
+  expect(suggestOrder({ ...state, reputation: 30 }).order.egg).toBe(2);
+});
+
+test('팔 것이 없어 바로 마감해도 빚을 갚는다', () => {
+  expect(run(morning(4, 150_000), { kind: 'openShop' })).toMatchObject({
+    phase: 'closing',
+    money: 50_000,
+    repaid: 100_000,
+  });
+});
+
+test('12일째에는 다음 날이 없고, 마무리하면 엔딩이며 첫날부터 새로 시작한다', () => {
+  const eleventh = idleDay(morning(11, 0));
+  expect(reduce(eleventh, { kind: 'finish' })).toBe(eleventh);
+  expect(reduce(eleventh, { kind: 'restart', seed: 1 })).toBe(eleventh);
+
+  const last = run(idleDay(morning(12, 0)), {
+    kind: 'turnPage',
+    page: 'reputation',
+  });
+  for (const action of [
+    { kind: 'startNextDay' },
+    { kind: 'turnPage', page: 'tomorrow' },
+    { kind: 'restart', seed: 1 },
+  ] as const)
+    expect(reduce(last, action)).toBe(last);
+
+  const end = ended(last);
+  for (const action of [
+    tick(100),
+    buy({ noodle: 1 }),
+    startCut('negi'),
+    delegateCut('egg'),
+    BOIL,
+    { kind: 'openShop' },
+    { kind: 'stopSeating' },
+    { kind: 'pause' },
+    { kind: 'resume' },
+    { kind: 'turnPage', page: 'money' },
+    { kind: 'startNextDay' },
+    { kind: 'finish' },
+  ] as const)
+    expect(reduce(end, action)).toBe(end);
+  expect(run(end, { kind: 'restart', seed: SEED })).toEqual(newCampaign(SEED));
 });

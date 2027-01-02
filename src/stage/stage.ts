@@ -17,6 +17,7 @@ const lighting: Record<Phase, Light> = {
   prep: { sky: 0xd98a5b, ambient: 2.2, sun: 2.4, glow: 0 },
   service: { sky: 0x12141f, ambient: 0.7, sun: 0.25, glow: 1 },
   closing: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35 },
+  ending: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35 },
 };
 
 type Street = Exclude<View, 'board'>;
@@ -25,6 +26,7 @@ const phaseView: Record<Phase, Street> = {
   prep: 'kitchen',
   service: 'kitchen',
   closing: 'front',
+  ending: 'front',
 };
 
 type Leg = { readonly to: number; readonly ms: number };
@@ -63,9 +65,9 @@ type Listeners = {
 };
 
 function boilingOf(state: GameState): [level: number, ms: number] {
-  if (state.phase === 'closing') return [0, 0];
   if (state.phase === 'prep')
     return [state.pot?.lit ? state.pot.simmered : 0, 0];
+  if (state.phase !== 'service') return [0, 0];
   const { reboil, elapsed } = state.night;
   return [reboil ? SIMMER.length : (state.pot?.simmered ?? 0), elapsed];
 }

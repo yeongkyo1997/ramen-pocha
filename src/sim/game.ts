@@ -8,6 +8,7 @@ import {
   slice,
   tapEgg,
 } from './cutting';
+import { dueOn } from './debt';
 import { type Graded, gradeBowl } from './grade';
 import {
   drawGuest,
@@ -57,6 +58,7 @@ import {
   GAME_HOUR_MS,
   GUESTS,
   INGREDIENT_QUALITY,
+  LAST_DAY,
   LINE_LENGTH,
   LINE_MS,
   nightMs,
@@ -132,6 +134,8 @@ export type ClosingPage = 'money' | 'reputation' | 'tomorrow';
 type Campaign = {
   readonly day: number;
   readonly money: number;
+  readonly repaid: number;
+  readonly record: { readonly bowls: number; readonly best: number };
   readonly reputation: number;
   readonly rng: number;
   readonly stock: Stock;
@@ -158,7 +162,12 @@ export type GameState = Campaign &
         readonly phase: 'closing';
         readonly page: ClosingPage;
         readonly reputationBefore: number;
+        readonly payment: {
+          readonly due: number;
+          readonly paid: number;
+        } | null;
       } & Report)
+    | { readonly phase: 'ending' }
   );
 
 export type Phase = GameState['phase'];
@@ -193,11 +202,15 @@ export type Action =
   | { readonly kind: 'pause' }
   | { readonly kind: 'resume' }
   | { readonly kind: 'turnPage'; readonly page: ClosingPage }
-  | { readonly kind: 'startNextDay' };
+  | { readonly kind: 'startNextDay' }
+  | { readonly kind: 'finish' }
+  | { readonly kind: 'restart'; readonly seed: number };
 
 export const newCampaign = (seed: number): GameState => ({
   day: 1,
   money: START_MONEY,
+  repaid: 0,
+  record: { bowls: 0, best: 0 },
   reputation: 0,
   rng: seed >>> 0,
   stock: EMPTY_STOCK,
@@ -213,6 +226,8 @@ export const newCampaign = (seed: number): GameState => ({
 const campaignOf = ({
   day,
   money,
+  repaid,
+  record,
   reputation,
   rng,
   stock,
@@ -222,6 +237,8 @@ const campaignOf = ({
 }: Campaign): Campaign => ({
   day,
   money,
+  repaid,
+  record,
   reputation,
   rng,
   stock,
@@ -306,11 +323,13 @@ export function reduce(state: GameState, action: Action): GameState {
         ? { ...state, night: { ...state.night, paused: false } }
         : state;
     case 'turnPage':
-      return state.phase === 'closing' && state.page !== action.page
+      return state.phase === 'closing' &&
+        state.page !== action.page &&
+        !(state.day === LAST_DAY && action.page === 'tomorrow')
         ? { ...state, page: action.page }
         : state;
     case 'startNextDay':
-      return state.phase === 'closing'
+      return state.phase === 'closing' && state.day < LAST_DAY
         ? {
             ...campaignOf(state),
             pot: state.pot && { ...state.pot, lit: false },
@@ -321,6 +340,12 @@ export function reduce(state: GameState, action: Action): GameState {
             said: null,
           }
         : state;
+    case 'finish':
+      return state.phase === 'closing' && state.day === LAST_DAY
+        ? { ...campaignOf(state), phase: 'ending' }
+        : state;
+    case 'restart':
+      return state.phase === 'ending' ? newCampaign(action.seed) : state;
     default: {
       const _exhaustive: never = action;
       return _exhaustive;
@@ -428,14 +453,14 @@ function boilBroth(state: Prep): GameState {
 }
 
 function openShop(state: Prep): GameState {
-  const { day, reputation, rng, stock, slots } = state;
+  const { rng, stock, slots } = state;
   const pot = simmer(state.pot, slots);
   if (sellable(stock, pot) === 0)
     return closing(
       { ...campaignOf(state), pot },
       { sales: NO_SALES, reviews: NO_REVIEWS, missed: 0, soldOut: true },
     );
-  const [arrivals, next] = drawArrivals(day, reputation, rng);
+  const [arrivals, next] = drawArrivals(state, rng);
   return {
     ...campaignOf(state),
     pot,
@@ -458,11 +483,8 @@ function openShop(state: Prep): GameState {
   };
 }
 
-function drawArrivals(
-  day: number,
-  reputation: number,
-  rng: number,
-): [Arrival[], number] {
+function drawArrivals(campaign: Campaign, rng: number): [Arrival[], number] {
+  const { day, reputation } = campaign;
   const end = nightMs(day);
   const hours = ARRIVAL_WEIGHTS.map((weight, hour) => {
     const start = hour * GAME_HOUR_MS;
@@ -470,7 +492,7 @@ function drawArrivals(
     return { start, length, weight: (weight * length) / GAME_HOUR_MS };
   });
   const total = hours.reduce((sum, hour) => sum + hour.weight, 0);
-  const count = guestsPerNight(day, reputation);
+  const count = guestsPerNight(campaign);
   let state = rng;
   const times = Array.from({ length: count }, (_, index) => {
     const [random, next] = nextRandom(state);
@@ -708,14 +730,26 @@ const soldOut = (night: Night): Night => lastCall({ ...night, soldOut: true });
 const isOver = (night: Night) =>
   night.lastCall && night.seats.every((seat) => seat === null);
 
-const closing = (campaign: Campaign, report: Report): GameState => ({
-  ...campaignOf(campaign),
-  ...report,
-  reputation: reputationAfter(campaign.reputation, report.reviews),
-  reputationBefore: campaign.reputation,
-  phase: 'closing',
-  page: 'money',
-});
+function closing(campaign: Campaign, report: Report): GameState {
+  const { day, money, repaid, record, reputation } = campaign;
+  const due = dueOn(day, repaid);
+  const paid = Math.min(money, due);
+  return {
+    ...campaignOf(campaign),
+    ...report,
+    money: money - paid,
+    repaid: repaid + paid,
+    record: {
+      bowls: record.bowls + report.sales.bowls,
+      best: record.best + report.reviews.best.people,
+    },
+    reputation: reputationAfter(reputation, report.reviews),
+    reputationBefore: reputation,
+    payment: due ? { due, paid } : null,
+    phase: 'closing',
+    page: 'money',
+  };
+}
 
 const close = (
   campaign: Campaign,

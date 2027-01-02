@@ -247,7 +247,7 @@ export function createClosing(
       if (state.page === 'reputation') reputation.show(state);
       setText(
         coming,
-        `내일 손님 ${guestsPerNight(state.day + 1, state.reputation)}명`,
+        `내일 손님 ${guestsPerNight({ ...state, day: state.day + 1 })}명`,
       );
     },
     coveredByLedger() {

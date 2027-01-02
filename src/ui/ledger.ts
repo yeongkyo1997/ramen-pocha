@@ -118,7 +118,7 @@ export function createLedger(
       money = state.money;
       setText(
         title,
-        `도매상 · 예상 손님 ${guestsPerNight(state.day, state.reputation)}명 · ${won(money)}`,
+        `도매상 · 예상 손님 ${guestsPerNight(state)}명 · ${won(money)}`,
       );
       for (const { item, have } of lines)
         setText(have, `있는 것: ${ROWS[item].have(state)}`);

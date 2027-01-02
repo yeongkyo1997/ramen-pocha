@@ -69,6 +69,19 @@ export const WATER_OVER_LOSS = 0.6;
 export const BROTH_FADE_MS = 640;
 export const WRONG_TOPPING_LOSS = 0.5;
 
+export const INSTALLMENTS: readonly {
+  readonly day: number;
+  readonly amount: number;
+  readonly extraGuests: number;
+}[] = [
+  { day: 4, amount: 100_000, extraGuests: 1 },
+  { day: 8, amount: 300_000, extraGuests: 1 },
+  { day: 12, amount: 700_000, extraGuests: 0 },
+];
+export const LAST_DAY = 12;
+export const DEPOSIT = 280_000;
+export const DEPOSIT_DAY = 8;
+
 export const GAME_HOUR_MS = 40_000;
 export const OPENING_HOUR = 18;
 
