@@ -334,7 +334,7 @@ export function seeded(seed: number) {
   };
 }
 
-function painted(geometry: THREE.BufferGeometry, color: number) {
+export function painted(geometry: THREE.BufferGeometry, color: number) {
   const flat = geometry.index ? geometry.toNonIndexed() : geometry;
   const count = flat.getAttribute('position').count;
   const { r, g, b } = new THREE.Color(color);
