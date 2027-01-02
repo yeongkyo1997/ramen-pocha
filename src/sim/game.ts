@@ -936,6 +936,7 @@ function closing(campaign: Campaign, report: Report): GameState {
     stock,
     quality,
     pots,
+    owned,
   } = campaign;
   const creditPaid = Math.min(money, credit);
   const due = dueOn(day, repaid);
@@ -943,7 +944,7 @@ function closing(campaign: Campaign, report: Report): GameState {
   return {
     ...campaignOf(campaign),
     ...report,
-    ...passNight(stock, quality, pots),
+    ...passNight(stock, quality, pots, gearOf(owned).solidNightLossTimes),
     money: money - creditPaid - paid,
     repaid: repaid + paid,
     credit: credit - creditPaid,

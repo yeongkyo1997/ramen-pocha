@@ -37,6 +37,8 @@ export const NIGHT_LOSS: Readonly<Record<Perishable, number>> = {
   broth: 15,
 };
 export const DISCARD_BELOW = 40;
+/** 냉장고가 있으면 면과 손질한 토핑이 하룻밤에 내려가는 품질에 곱한다. */
+export const FRIDGE_LOSS_TIMES = 0.5;
 export const FRESHNESS_LEAST = { fresh: 70, okay: 50 } as const;
 
 export const PREP_SLOTS = 6;
@@ -139,7 +141,7 @@ export const SHOP: Readonly<
   bigPot: { price: 30_000, made: false },
   noodleStand: { price: 30_000, made: false },
   bigBoard: { price: 20_000, made: true },
-  fridge: { price: 20_000, made: false },
+  fridge: { price: 20_000, made: true },
   stove: { price: 50_000, made: false },
 };
 export const SHOP_IDS = Object.keys(SHOP) as ShopId[];

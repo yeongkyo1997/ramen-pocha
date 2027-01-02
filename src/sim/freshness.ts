@@ -36,21 +36,32 @@ export const freshnessOf = (quality: number): Freshness =>
       ? 'okay'
       : 'wilted';
 
-const afterNight = (quality: number, item: Perishable) =>
-  withoutFloatError(quality - NIGHT_LOSS[item]);
+/** 냉장고의 배수는 육수에는 붙지 않는다. */
+const afterNight = (quality: number, item: Perishable, solidTimes: number) =>
+  withoutFloatError(
+    quality - NIGHT_LOSS[item] * (item === 'broth' ? 1 : solidTimes),
+  );
 
-export const isLastNight = (quality: number, item: Perishable) =>
-  afterNight(quality, item) < DISCARD_BELOW;
+export const isLastNight = (
+  quality: number,
+  item: Perishable,
+  solidTimes = 1,
+) => afterNight(quality, item, solidTimes) < DISCARD_BELOW;
 
 const AGING_STOCK = ['noodle', 'cutNegi', 'cutEgg', 'cutChashu'] as const;
 
-export function passNight(stock: Stock, quality: Quality, pots: Pots) {
+export function passNight(
+  stock: Stock,
+  quality: Quality,
+  pots: Pots,
+  solidTimes: number,
+) {
   const left = { ...stock };
   const aged = { ...quality };
   const discarded: Discarded[] = [];
   for (const item of AGING_STOCK) {
     if (stock[item] === 0) continue;
-    aged[item] = afterNight(quality[item], item);
+    aged[item] = afterNight(quality[item], item, solidTimes);
     if (aged[item] >= DISCARD_BELOW) continue;
     discarded.push({ item, amount: stock[item] });
     left[item] = 0;
