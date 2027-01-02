@@ -17,8 +17,7 @@ const BOWL_X = [0.24, -0.08, -0.4] as const;
 const BOWL_Y = [0.754, 0.776, 0.754] as const;
 const BOWL_Z = -0.51;
 const LIFT = 0.09;
-/** 큰 도마는 양옆 그릇 밑에도 깔려 셋의 높이가 같다. */
-const ON_BIG_BOARD = BOWL_Y[1];
+const BIG_BOARD_BOWL_Y = BOWL_Y[1];
 const TOPPING_SPOTS: Readonly<
   Record<Topping, readonly (readonly [number, number])[]>
 > = {
@@ -91,15 +90,13 @@ const SOUP_COLOR: Readonly<Record<BrothId, number>> = {
 };
 const SOUP_RADIUS = 0.118;
 const BIG_POT_RISE = 0.125;
-const BIG_POT_INSET = 0.008;
+const BIG_POT_HIT_INSET = 0.008;
 
-/** 높은 솥에서 수면, 김, 누르는 자리가 올라가는 높이. */
 export const potRise = (gear: Gear) => (gear.potBones > 1 ? BIG_POT_RISE : 0);
 
-/** 위가 높아지면 원근 때문에 넓어지므로, 옆 솥과 겹치지 않게 그만큼 좁힌다. */
 export const potBox = (broth: BrothId, rise: number): Box => {
   const [[left, bottom, back], [right, top, front]] = HIT_BOXES.pots[broth];
-  const inset = rise && BIG_POT_INSET;
+  const inset = rise && BIG_POT_HIT_INSET;
   return [
     [left + inset, bottom, back],
     [right - inset, top + rise, front],
@@ -428,7 +425,7 @@ export function createCookware(pocha: THREE.Object3D) {
     show(next: Night | undefined, gear: Gear) {
       night = next;
       bowlY =
-        gear.cutBundles > 1 ? BOWL_Y.map(() => ON_BIG_BOARD) : [...BOWL_Y];
+        gear.cutBundles > 1 ? BOWL_Y.map(() => BIG_BOARD_BOWL_Y) : [...BOWL_Y];
       for (const [seat, { group }] of bowls.entries())
         group.position.y = bowlY[seat] ?? 0;
     },

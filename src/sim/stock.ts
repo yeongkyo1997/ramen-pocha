@@ -42,7 +42,6 @@ export const NO_ORDER: Order = {
   bone: 0,
 };
 
-/** 손질 한 번에 만드는 개수. */
 export const cutCount = (
   {
     stock,
@@ -199,18 +198,15 @@ function fill(
       ? guestsCovered(pots, stock.bone + order.bone, share, gear)
       : (servings[item](stock) + order[item] * BUNDLES[item].amount) /
         need[item];
-  /** 뼈는 남은 것과 합쳐 한 솥분이 되게 늘린다. */
-  const step = (item: Ingredient) =>
-    item === 'bone'
-      ? gear.potBones - ((stock.bone + order.bone) % gear.potBones)
-      : 1;
+  const bonesToNextPot = () =>
+    gear.potBones - ((stock.bone + order.bone) % gear.potBones);
   const used = INGREDIENTS.filter((item) => item === 'bone' || need[item] > 0);
   for (;;) {
     const [least] = used
       .filter((item) => ready(item) < target)
       .sort((a, b) => ready(a) - ready(b));
     if (!least) return { order, short: false };
-    const more = step(least);
+    const more = least === 'bone' ? bonesToNextPot() : 1;
     if (orderCost(order, from) + bundlePrice(least, from) * more > money)
       return { order, short: true };
     order[least] += more;

@@ -36,11 +36,11 @@ export const freshnessOf = (quality: number): Freshness =>
       ? 'okay'
       : 'wilted';
 
-/** 냉장고의 배수는 육수에는 붙지 않는다. */
+const nightLoss = (item: Perishable, solidTimes: number) =>
+  NIGHT_LOSS[item] * (item === 'broth' ? 1 : solidTimes);
+
 const afterNight = (quality: number, item: Perishable, solidTimes: number) =>
-  withoutFloatError(
-    quality - NIGHT_LOSS[item] * (item === 'broth' ? 1 : solidTimes),
-  );
+  withoutFloatError(quality - nightLoss(item, solidTimes));
 
 export const isLastNight = (
   quality: number,

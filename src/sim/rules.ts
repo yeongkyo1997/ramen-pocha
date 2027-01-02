@@ -37,15 +37,12 @@ export const NIGHT_LOSS: Readonly<Record<Perishable, number>> = {
   broth: 15,
 };
 export const DISCARD_BELOW = 40;
-/** 냉장고가 있으면 면과 손질한 토핑이 하룻밤에 내려가는 품질에 곱한다. */
 export const FRIDGE_LOSS_TIMES = 0.5;
 export const FRESHNESS_LEAST = { fresh: 70, okay: 50 } as const;
 
 export const PREP_SLOTS = 6;
-/** 큰 도마가 있으면 한 번의 손질에 만드는 묶음. */
 export const BIG_BOARD_BUNDLES = 2;
 export const POT_SERVINGS = 10;
-/** 큰 솥은 한 솥의 그릇 수와 드는 뼈에 곱한다. */
 export const BIG_POT_TIMES = 2;
 export const CREDIT_SERVINGS = 6;
 /** 끓인 칸이 1부터 6일 때 뼈의 품질에 곱한다. */
