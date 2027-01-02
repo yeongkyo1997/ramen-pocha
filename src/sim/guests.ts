@@ -1,10 +1,10 @@
 import type { Grade } from './grade';
+import { gourmetShare } from './reputation';
 import { nextRandom } from './rng';
 import {
   CUT,
   EXTRA_PRICE,
   EXTRA_SHARE,
-  GOURMET_SHARE,
   GUESTS,
   type GuestType,
   HURRY_SHARE,
@@ -43,16 +43,18 @@ export const priceOf = ({ request }: Guest) =>
   SOY_RAMEN_PRICE +
   (request?.kind === 'extra' ? EXTRA_PRICE[request.topping] : 0);
 
-export function tipOf({ type }: Guest, grade: Grade, fast: boolean) {
+export type Tip = { readonly best: number; readonly fast: number };
+
+export function tipOf({ type }: Guest, grade: Grade, fast: boolean): Tip {
   const { bestTipTimes, fastTipTimes } = GUESTS[type];
-  return (
-    (grade === 'best' ? TIP_BEST * bestTipTimes : 0) +
-    (fast && grade !== 'poor' ? TIP_FAST * fastTipTimes : 0)
-  );
+  return {
+    best: grade === 'best' ? TIP_BEST * bestTipTimes : 0,
+    fast: fast && grade !== 'poor' ? TIP_FAST * fastTipTimes : 0,
+  };
 }
 
-function drawType(day: number, random: number): GuestType {
-  const gourmet = day >= GUESTS.gourmet.firstDay ? GOURMET_SHARE : 0;
+function drawType(day: number, reputation: number, random: number): GuestType {
+  const gourmet = day >= GUESTS.gourmet.firstDay ? gourmetShare(reputation) : 0;
   const hurry = day >= GUESTS.hurry.firstDay ? HURRY_SHARE : 0;
   if (random < gourmet) return 'gourmet';
   return random < gourmet + hurry ? 'hurry' : 'normal';
@@ -66,11 +68,18 @@ function drawRequest(day: number, random: number): Request {
   return topping ? { kind: 'extra', topping } : null;
 }
 
-export function drawGuest(day: number, rng: number): [Guest, number] {
+export function drawGuest(
+  day: number,
+  reputation: number,
+  rng: number,
+): [Guest, number] {
   const [type, next] = nextRandom(rng);
   const [request, last] = nextRandom(next);
   return [
-    { type: drawType(day, type), request: drawRequest(day, request) },
+    {
+      type: drawType(day, reputation, type),
+      request: drawRequest(day, request),
+    },
     last,
   ];
 }

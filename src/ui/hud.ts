@@ -3,9 +3,11 @@ import {
   type GameState,
   type Night,
   type Phase,
+  ramenTotal,
   reduce,
   type Seat,
   type SeatIndex,
+  tipTotal,
 } from '../sim/game';
 import type { Grade, Reason } from '../sim/grade';
 import type { Request } from '../sim/guests';
@@ -71,7 +73,8 @@ function seatText(seat: NonNullable<Seat>) {
     return ['라멘 내기', requestText(seat.guest.request)]
       .filter(Boolean)
       .join('\n');
-  const { grade, reason, tip } = seat;
+  const { grade, reason } = seat;
+  const tip = seat.tip.best + seat.tip.fast;
   return [
     GRADE_WORD[grade],
     reason && grade !== 'best' ? REASON_WORD[reason] : '',
@@ -226,9 +229,11 @@ export function createHud(
 
     summary.hidden = state.phase !== 'closing';
     if (state.phase === 'closing') {
-      setText(earned, `오늘 번 돈 ${won(state.earned + state.tips)}`);
-      setText(ramen, `라멘 ${won(state.earned)}`);
-      setText(tips, `팁 ${won(state.tips)}`);
+      const ramenSum = ramenTotal(state.sales);
+      const tipSum = tipTotal(state.sales);
+      setText(earned, `오늘 번 돈 ${won(ramenSum + tipSum)}`);
+      setText(ramen, `라멘 ${won(ramenSum)}`);
+      setText(tips, `팁 ${won(tipSum)}`);
       setText(total, `가진 돈 ${won(state.money)}`);
       ranOut.hidden = !state.soldOut;
     }

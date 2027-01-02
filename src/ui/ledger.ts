@@ -1,12 +1,7 @@
 import type { Action, GameState } from '../sim/game';
 import { servingsLeft } from '../sim/kitchen';
-import {
-  BUNDLES,
-  CUT,
-  guestsPerNight,
-  type Ingredient,
-  SOY_RAMEN,
-} from '../sim/rules';
+import { guestsPerNight } from '../sim/reputation';
+import { BUNDLES, CUT, type Ingredient, SOY_RAMEN } from '../sim/rules';
 import { NO_ORDER, type Order, orderCost, suggestOrder } from '../sim/stock';
 import { button, element, setText, won } from './dom';
 
@@ -123,7 +118,7 @@ export function createLedger(
       money = state.money;
       setText(
         title,
-        `도매상 · 예상 손님 ${guestsPerNight(state.day)}명 · ${won(money)}`,
+        `도매상 · 예상 손님 ${guestsPerNight(state.day, state.reputation)}명 · ${won(money)}`,
       );
       for (const { item, have } of lines)
         setText(have, `있는 것: ${ROWS[item].have(state)}`);

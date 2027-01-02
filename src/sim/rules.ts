@@ -82,6 +82,7 @@ export const GUESTS: Readonly<
       readonly firstDay: number;
       readonly bestTipTimes: number;
       readonly fastTipTimes: number;
+      readonly reputationTimes: number;
     }
   >
 > = {
@@ -90,17 +91,24 @@ export const GUESTS: Readonly<
     firstDay: 1,
     bestTipTimes: 1,
     fastTipTimes: 1,
+    reputationTimes: 1,
   },
-  hurry: { patienceMs: 35_000, firstDay: 2, bestTipTimes: 1, fastTipTimes: 2 },
+  hurry: {
+    patienceMs: 35_000,
+    firstDay: 2,
+    bestTipTimes: 1,
+    fastTipTimes: 2,
+    reputationTimes: 1,
+  },
   gourmet: {
     patienceMs: 60_000,
     firstDay: 4,
     bestTipTimes: 2,
     fastTipTimes: 1,
+    reputationTimes: 2,
   },
 };
 export const HURRY_SHARE = 0.2;
-export const GOURMET_SHARE = 0.1;
 export const REQUEST_FIRST_DAY = 2;
 export const WITHOUT_SHARE = 0.1;
 export const EXTRA_SHARE = 0.15;
@@ -121,4 +129,21 @@ const closingHour = (day: number) => (day === 1 ? 22.5 : 24);
 export const nightMs = (day: number) =>
   (closingHour(day) - OPENING_HOUR) * GAME_HOUR_MS;
 
-export const guestsPerNight = (day: number) => (day === 1 ? 6 : 8);
+export const REPUTATION = {
+  max: 150,
+  stage: 30,
+  daily: 30,
+  points: { best: 2, good: 1, poor: -2, left: -4 },
+} as const;
+export const FIRST_NIGHT_GUESTS = 6;
+/** 평판 단계 0부터 4까지 */
+export const STAGES: readonly {
+  readonly guests: number;
+  readonly gourmetShare: number;
+}[] = [
+  { guests: 8, gourmetShare: 0.1 },
+  { guests: 10, gourmetShare: 0.15 },
+  { guests: 12, gourmetShare: 0.2 },
+  { guests: 15, gourmetShare: 0.25 },
+  { guests: 17, gourmetShare: 0.3 },
+];
