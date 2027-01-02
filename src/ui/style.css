@@ -14,12 +14,12 @@ body {
 
 #hud {
   position: fixed;
-  inset: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px;
+  inset: 0;
+  pointer-events: none;
+}
+
+#hud [hidden] {
+  display: none;
 }
 
 #hud p {
@@ -30,6 +30,8 @@ body {
 }
 
 #hud button {
+  min-width: 44px;
+  min-height: 44px;
   padding: 10px 18px;
   border: 0;
   border-radius: 6px;
@@ -38,4 +40,85 @@ body {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+#hud button:disabled {
+  background: #4a4a55;
+  cursor: default;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 12px;
+}
+
+#hud .status {
+  white-space: pre-line;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+#hud .actions button {
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+
+#hud .notice {
+  width: fit-content;
+  margin-inline: auto;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #ffd36b;
+  color: #23180a;
+  font-size: 15px;
+  text-shadow: none;
+}
+
+/* 위치는 translate로 손님 머리 위에 맞춘다. */
+#hud .seat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -100%);
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+.summary {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  display: grid;
+  gap: 12px;
+  width: max-content;
+  padding: 20px 32px;
+  border-radius: 10px;
+  background: #12141fe6;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+#hud .earned {
+  font-size: 26px;
+}
+
+.cover {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #12141f;
+  pointer-events: auto;
 }
