@@ -91,16 +91,12 @@ export function createEnding(
     timer = setTimeout(advance, MOMENT_MS);
   }
 
-  // 장면 도중에 화면을 떠났다가 돌아오면 처음부터 다시 보여준다.
-  document.addEventListener(
-    'visibilitychange',
-    () => {
-      if (!playing || scene.hidden) return;
-      if (document.hidden) clearTimeout(timer);
-      else play(playing, 0);
-    },
-    { signal },
-  );
+  function restartOnReturn() {
+    if (!playing || scene.hidden) return;
+    if (document.hidden) clearTimeout(timer);
+    else play(playing, 0);
+  }
+  document.addEventListener('visibilitychange', restartOnReturn, { signal });
 
   return {
     render(state: GameState) {

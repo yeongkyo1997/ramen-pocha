@@ -1001,7 +1001,6 @@ body {
   word-break: keep-all;
 }
 
-/* 마지막 장면의 포차나 가게, 손님을 가리지 않게 세로에서는 위, 가로에서는 왼쪽에 둔다. */
 .record {
   position: absolute;
   top: 12px;

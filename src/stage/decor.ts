@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type DecorTier, decorTier, earnedDecor } from '../sim/debt';
 import type { GameState } from '../sim/game';
-import { paintPaper, separatePaper } from './pocha';
+import { clonePaperMaterials, paintPaper } from './pocha';
 
 type Lit = Exclude<DecorTier, 0>;
 
@@ -99,7 +99,7 @@ export function createDecor(pocha: THREE.Object3D) {
     const copy = model.clone();
     copy.position.set(x, y, z);
     copy.scale.multiplyScalar(size);
-    small.push({ tier, papers: separatePaper(copy) });
+    small.push({ tier, papers: clonePaperMaterials(copy) });
     return copy;
   };
 
@@ -224,7 +224,6 @@ export function createDecor(pocha: THREE.Object3D) {
     show(state: GameState | undefined, level: number) {
       const closing = state?.phase === 'closing' ? state : undefined;
       const ending = state?.phase === 'ending' ? state : undefined;
-      // 12일째에 따라잡은 몫은 정산이 아니라 엔딩 장면에서 켠다.
       if (ending) {
         earned = decorTier(ending.repaid);
         held = earnedDecor(ending);
@@ -245,8 +244,7 @@ export function createDecor(pocha: THREE.Object3D) {
         for (const material of papers)
           material.color.setScalar(0.55 + 0.75 * level);
     },
-    /** 장면을 처음부터 다시 보여줄 때 따라잡은 장식을 도로 숨긴다. */
-    rewind() {
+    hideCaughtUpDecor() {
       cued = false;
       reveal = null;
       tier = held;
@@ -254,7 +252,6 @@ export function createDecor(pocha: THREE.Object3D) {
     get lanterns() {
       return small.filter((lantern) => lantern.tier <= tier).length;
     },
-    /** lit는 켜진 초롱의 몫이고, 전구와 간판도 따라서 어두워진다. */
     lightLanterns(levels: readonly number[], level: number, lit: number) {
       const on = small.filter((lantern) => lantern.tier <= tier);
       for (const [i, { papers }] of on.entries())
