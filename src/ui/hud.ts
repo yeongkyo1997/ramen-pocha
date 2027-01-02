@@ -1,3 +1,4 @@
+import type { Ending } from '../sim/debt';
 import {
   type Action,
   type GameState,
@@ -29,6 +30,14 @@ import { button, element, setText, tapButton, won } from './dom';
 import { createEnding } from './ending';
 import { createLedger, createNote } from './ledger';
 import { createPrepPanel } from './prep';
+
+/** 캠페인을 여는 동안 앱과 주고받는 것. `signal`이 끊기면 화면을 버린다. */
+export type Session = {
+  readonly signal: AbortSignal;
+  saves(): boolean;
+  onRecord(ending: Ending): void;
+  onLeave(): void;
+};
 
 const PHASE_LABEL: Record<Phase, string> = {
   prep: '낮 준비',
@@ -131,9 +140,10 @@ function openQuestion(state: GameState) {
     : `아직 칸이 ${state.slots}개 남았어요.\n가게를 열까요?`;
 }
 
-export function createHud(
+export function createGameHud(
   root: HTMLElement,
   dispatch: (action: Action) => void,
+  session: Session,
 ) {
   let current: GameState;
   let shown: 'ledger' | 'check' | undefined;
@@ -146,7 +156,6 @@ export function createHud(
 
   const bar = element('div', 'bar', root);
   const who = element('div', '', bar);
-  element('span', 'badge', who, '만드는 중');
   const queue = element('span', 'badge queue', who);
   const status = element('p', 'status', who);
   const actions = element('div', 'actions', bar);
@@ -171,8 +180,8 @@ export function createHud(
     (seat) => createSeat(root, () => dispatch({ kind: 'serve', seat })),
   );
 
-  const closing = createClosing(root, dispatch);
-  const ending = createEnding(root, dispatch);
+  const closing = createClosing(root, dispatch, session);
+  const ending = createEnding(root, session);
   const prep = createPrepPanel(root, dispatch);
   const board = createCuttingBoard(root, dispatch);
   const note = createNote(root);
@@ -186,6 +195,7 @@ export function createHud(
   });
 
   const cover = element('div', 'cover', root);
+  cover.hidden = true;
   element('p', '', cover, '잠시 멈췄어요');
   const resume = send('이어하기', { kind: 'resume' }, cover);
 

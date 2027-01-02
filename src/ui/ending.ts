@@ -1,12 +1,13 @@
 import { type Ending, endingOf, owed } from '../sim/debt';
-import type { Action, GameState } from '../sim/game';
+import type { GameState } from '../sim/game';
 import { stageOf } from '../sim/reputation';
 import { STAGE_NAME } from './closing';
 import { button, element, setText, won } from './dom';
+import type { Session } from './hud';
 
 type Ended = Extract<GameState, { phase: 'ending' }>;
 
-const ENDINGS: Readonly<
+export const ENDINGS: Readonly<
   Record<Ending, { readonly name: string; readonly lines: readonly string[] }>
 > = {
   unpaid: {
@@ -39,11 +40,12 @@ const LINE_MS = 6_000;
 
 export function createEnding(
   root: HTMLElement,
-  dispatch: (action: Action) => void,
+  { signal, onRecord, onLeave }: Session,
 ) {
   let advance = () => {};
   let timer: ReturnType<typeof setTimeout> | undefined;
   let playing = false;
+  signal.addEventListener('abort', () => clearTimeout(timer));
 
   const scene = button('', () => advance(), root, 'ending-scene');
   const sentence = element('span', '', scene);
@@ -61,14 +63,11 @@ export function createEnding(
   const best = row('최고 등급');
   const left = row('남은 돈');
   const reputation = row('평판');
-  const restart = button(
-    '처음부터 다시',
-    () => dispatch({ kind: 'restart', seed: Date.now() }),
-    record,
-  );
+  const leave = button('처음 화면으로', onLeave, record);
 
   function showRecord(state: Ended) {
     const ending = endingOf(state);
+    onRecord(ending);
     scene.hidden = true;
     record.hidden = false;
     setText(title, ENDINGS[ending].name);
@@ -80,7 +79,7 @@ export function createEnding(
       won(ending === 'unpaid' ? owed(state.repaid) : state.money),
     );
     setText(reputation.value, STAGE_NAME[stageOf(state.reputation)] ?? '');
-    restart.focus();
+    leave.focus();
   }
 
   function play(state: Ended, index: number) {

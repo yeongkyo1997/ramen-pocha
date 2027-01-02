@@ -228,8 +228,7 @@ export type Action =
   | { readonly kind: 'turnPage'; readonly page: ClosingPage }
   | { readonly kind: 'startNextDay' }
   | { readonly kind: 'redoDay' }
-  | { readonly kind: 'finish' }
-  | { readonly kind: 'restart'; readonly seed: number };
+  | { readonly kind: 'finish' };
 
 const STARTING_QUALITY: Quality = {
   noodle: SUPPLIERS.wholesale.quality,
@@ -392,8 +391,6 @@ export function reduce(state: GameState, action: Action): GameState {
       return state.phase === 'closing' && state.day === LAST_DAY
         ? { ...campaignOf(state), phase: 'ending' }
         : state;
-    case 'restart':
-      return state.phase === 'ending' ? newCampaign(action.seed) : state;
     default: {
       const _exhaustive: never = action;
       return _exhaustive;

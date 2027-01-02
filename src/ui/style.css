@@ -880,3 +880,85 @@ body {
 #hud button.ending-scene[hidden] {
   display: none;
 }
+
+.session {
+  position: absolute;
+  inset: 0;
+}
+
+.title {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 16px;
+  border-radius: 14px 14px 0 0;
+  background: #12141ff2;
+  text-align: center;
+  word-break: keep-all;
+  pointer-events: auto;
+}
+
+.title h1 {
+  margin: 0 0 4px;
+  font-size: 32px;
+}
+
+.title .badge {
+  margin-bottom: 0;
+}
+
+.endings {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.endings li {
+  flex: 1;
+  padding: 10px 2px;
+  border: 1px solid #ffd36b;
+  border-radius: 6px;
+  color: #ffd36b;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.endings li.unseen {
+  border-color: #4a4a55;
+  color: #8a8d99;
+}
+
+#hud .title-note {
+  color: #ffd36b;
+  font-size: 14px;
+}
+
+.title-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (orientation: landscape) {
+  .title {
+    top: 0;
+    left: auto;
+    justify-content: safe center;
+    width: min(360px, 48%);
+    border-radius: 14px 0 0 14px;
+  }
+}
+
+#hud .title[hidden],
+#hud .endings[hidden] {
+  display: none;
+}
