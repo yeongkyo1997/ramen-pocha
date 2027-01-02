@@ -962,3 +962,18 @@ body {
 #hud .endings[hidden] {
   display: none;
 }
+
+#hud button.redo {
+  padding-inline: 12px;
+  font-size: 14px;
+}
+
+#hud .status + .redo {
+  margin-top: 4px;
+}
+
+#hud .closing > .redo {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}

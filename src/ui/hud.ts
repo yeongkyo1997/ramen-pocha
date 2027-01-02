@@ -39,6 +39,8 @@ export type Session = {
   onLeave(): void;
 };
 
+const REDO = '오늘을 처음부터';
+
 const PHASE_LABEL: Record<Phase, string> = {
   prep: '낮 준비',
   service: '밤 영업',
@@ -146,7 +148,7 @@ export function createGameHud(
   session: Session,
 ) {
   let current: GameState;
-  let shown: 'ledger' | 'check' | undefined;
+  let shown: 'ledger' | 'check' | 'redo' | undefined;
   const toggle = (next: typeof shown) => {
     shown = shown === next ? undefined : next;
     paint();
@@ -158,6 +160,8 @@ export function createGameHud(
   const who = element('div', '', bar);
   const queue = element('span', 'badge queue', who);
   const status = element('p', 'status', who);
+  const askRedo = () => toggle('redo');
+  const redo = button(REDO, askRedo, who, 'ghost redo');
   const actions = element('div', 'actions', bar);
   const book = button('장부', () => toggle('ledger'), actions, 'ghost');
   const open = button(
@@ -180,7 +184,7 @@ export function createGameHud(
     (seat) => createSeat(root, () => dispatch({ kind: 'serve', seat })),
   );
 
-  const closing = createClosing(root, dispatch, session);
+  const closing = createClosing(root, dispatch, askRedo, session);
   const ending = createEnding(root, session);
   const prep = createPrepPanel(root, dispatch);
   const board = createCuttingBoard(root, dispatch);
@@ -198,6 +202,17 @@ export function createGameHud(
   cover.hidden = true;
   element('p', '', cover, '잠시 멈췄어요');
   const resume = send('이어하기', { kind: 'resume' }, cover);
+  button(REDO, askRedo, cover, 'ghost');
+  const redoCheck = createConfirm(root, {
+    name: '오늘을 처음부터 확인',
+    back: '그만두기',
+    accept: REDO,
+    onBack: () => toggle(undefined),
+    onAccept: () => {
+      toggle(undefined);
+      dispatch({ kind: 'redoDay' });
+    },
+  });
 
   function paint() {
     const state = current;
@@ -219,6 +234,12 @@ export function createGameHud(
     check.render(shown === 'check' ? openQuestion(state) : null);
 
     open.hidden = state.phase !== 'prep' || cutting;
+    redo.hidden = state.phase !== 'prep' || cutting;
+    redoCheck.render(
+      shown === 'redo'
+        ? '오늘 아침으로 돌아갈까요?\n돈, 재료, 손질이 모두 그때로 돌아가요.'
+        : null,
+    );
     stop.hidden = !night || night.lastCall;
     pause.hidden = !night;
 
