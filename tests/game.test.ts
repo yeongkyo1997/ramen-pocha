@@ -68,9 +68,9 @@ const NEGI = [startCut('negi'), ...negiStrokes()];
 const EGG = [startCut('egg'), ...eggStrokes()];
 const READY = [
   buy({ noodle: 2, negi: 1, egg: 1, bone: 1 }),
+  BOIL,
   ...NEGI,
   ...EGG,
-  BOIL,
 ];
 const prepared = (seed = SEED) => run(newCampaign(seed), ...READY);
 const open = (seed = SEED) => run(prepared(seed), { kind: 'openShop' });
@@ -390,10 +390,12 @@ test('손질 한 번과 육수 올리기는 1칸씩이고 한 묶음까지 만�
   expect(once).toMatchObject({ slots: 5, stock: { negi: 18, cutNegi: 18 } });
   expect(reduce(once, startCut('egg'))).toBe(once);
   const boiled = prep(run(once, BOIL));
-  expect(boiled).toMatchObject({ slots: 4, stock: { bone: 0, broth: 10 } });
+  expect(boiled).toMatchObject({
+    slots: 4,
+    stock: { bone: 0 },
+    pot: { servings: 10, simmered: 1 },
+  });
   expect(reduce(boiled, BOIL)).toBe(boiled);
-  const full = run(boiled, buy({ bone: 1 }));
-  expect(reduce(full, BOIL)).toBe(full);
 });
 
 test('여섯 칸을 다 쓰면 더 손질하거나 끓일 수 없다', () => {
@@ -413,15 +415,16 @@ test('팔고 남은 재료와 돈은 다음 날로 이어지고 칸은 다시 �
     bone: 0,
     cutNegi: 12,
     cutEgg: 4,
-    broth: 4,
   };
-  expect(closed).toMatchObject({ money: 65_000, stock: left });
+  const pot = { servings: 4 };
+  expect(closed).toMatchObject({ money: 65_000, stock: left, pot });
   expect(run(closed, { kind: 'startNextDay' })).toMatchObject({
     day: 2,
     phase: 'prep',
     money: 65_000,
     slots: 6,
     stock: left,
+    pot: { ...pot, lit: false },
   });
 });
 
@@ -432,7 +435,10 @@ test('남은 육수를 새로 끓이면 한 솥만 남는다', () => {
     buy({ bone: 1 }),
     BOIL,
   );
-  expect(prep(next).stock).toMatchObject({ bone: 0, broth: 10 });
+  expect(prep(next)).toMatchObject({
+    stock: { bone: 0 },
+    pot: { servings: 10, simmered: 1, lit: true },
+  });
 });
 
 test('마지막 그릇을 내면 품절이 되어 기다리던 손님은 그냥 가고 마지막 주문이 된다', () => {
@@ -469,7 +475,7 @@ test('팔 수 있는 라멘이 없으면 가게를 열자마자 마감한다', (
     ...NEGI,
     BOIL,
   );
-  expect(sellable(raw.stock)).toBe(0);
+  expect(sellable(prep(raw).stock, raw.pot)).toBe(0);
   expect(run(raw, { kind: 'openShop' })).toMatchObject({
     phase: 'closing',
     money: 12_000,
@@ -523,6 +529,7 @@ test('앉은 손님의 그릇이 저절로 골라지고, 내면 가장 급한 �
   expect(bowl(served)).toEqual({
     noodle: null,
     brothMs: 0,
+    brothQuality: 75,
     toppings: { negi: 0, egg: 0 },
     undo: null,
   });
@@ -575,7 +582,7 @@ test('육수는 1.5초부터 1.7초까지 알맞고, 모자라면 더 부을 수
     );
   const topped = run(firstGuest(), ...pour(1_000), ...pour(600));
   expect(bowl(topped).brothMs).toBe(1_600);
-  expect(topped.stock.broth).toBe(9);
+  expect(topped.pot?.servings).toBe(9);
 });
 
 test('넘친 육수는 2.3초에서 멈추고 더 붓거나 되돌릴 수 없다', () => {
@@ -601,9 +608,9 @@ test('재료는 건지개에 넣을 때, 처음 부을 때, 토핑을 올릴 때
   const dropped = run(start, drop());
   expect(dropped.stock.noodle).toBe(start.stock.noodle - 1);
   const cooked = cookBowl(start, 0);
+  expect(cooked.pot?.servings).toBe(9);
   expect(cooked.stock).toMatchObject({
     noodle: 9,
-    broth: 9,
     cutNegi: 18,
     cutEgg: 10,
   });
@@ -651,6 +658,7 @@ test('그릇은 언제든 비울 수 있고, 털던 면은 건지개에 남는�
   expect(bowl(emptied)).toEqual({
     noodle: null,
     brothMs: 0,
+    brothQuality: 75,
     toppings: { negi: 0, egg: 0 },
     undo: null,
   });
@@ -674,7 +682,7 @@ test('멈추면 물 털기는 없던 일이 되고 붓던 육수는 그만큼 �
 
   const pouring = run(firstGuest(), POUR, tick(700), { kind: 'pause' });
   expect(bowl(pouring).brothMs).toBe(700);
-  expect(pouring.stock.broth).toBe(9);
+  expect(pouring.pot?.servings).toBe(9);
 });
 
 test('멈췄거나 밤이 아니면 조리할 수 없다', () => {
@@ -689,20 +697,24 @@ test('멈췄거나 밤이 아니면 조리할 수 없다', () => {
 
 test('재료가 건지개와 그릇에만 남아 있으면 품절이 아니다', () => {
   const start = firstGuest();
-  const last: GameState = {
+  const last = lastLadle({
     ...start,
-    stock: { ...start.stock, noodle: 1, broth: 1 },
-  };
+    stock: { ...start.stock, noodle: 1 },
+  });
   const cooking = run(last, drop(), ...pour(1_600));
   expect(night(cooking)).toMatchObject({ soldOut: false, lastCall: false });
   expect(
-    servingsLeft({ kitchen: night(cooking).kitchen, stock: cooking.stock }),
+    servingsLeft({
+      ...night(cooking),
+      stock: cooking.stock,
+      pot: cooking.pot,
+    }),
   ).toBe(1);
 });
 
 test('마지막 남은 라멘을 버리면 품절이 되고, 손님이 없으면 바로 마감한다', () => {
   const start = firstGuest();
-  const last: GameState = { ...start, stock: { ...start.stock, broth: 1 } };
+  const last = lastLadle(start);
   const poured = run(last, ...pour(1_600));
   expect(run(poured, empty(0))).toMatchObject({
     phase: 'closing',
@@ -713,10 +725,10 @@ test('마지막 남은 라멘을 버리면 품절이 되고, 손님이 없으면
 
 test('마지막 육수를 면이 있는 그릇이 아닌 곳에 부으면 품절이다', () => {
   const start = firstGuest();
-  const last: GameState = {
+  const last = lastLadle({
     ...start,
-    stock: { ...start.stock, noodle: 1, broth: 1 },
-  };
+    stock: { ...start.stock, noodle: 1 },
+  });
   const wasted = run(last, ...boil(11_000, 1_200), select(1), ...pour(1_600));
   expect(wasted).toMatchObject({ phase: 'closing', soldOut: true });
 });
@@ -827,6 +839,11 @@ test('그릇을 비우면 올린 토핑도 잃는다', () => {
   expect(bowl(emptied).toppings).toEqual({ negi: 0, egg: 0 });
   expect(emptied.stock).toEqual(topped.stock);
   expect(reduce(emptied, REMOVE)).toBe(emptied);
+});
+
+const lastLadle = (state: GameState): GameState => ({
+  ...state,
+  pot: state.pot && { ...state.pot, servings: 1 },
 });
 
 const twoWaiting = (stock: Partial<GameState['stock']>): GameState => {
@@ -1082,4 +1099,113 @@ test('70점부터 맡길 수 있고, 최고 기록의 90% 솜씨로 1칸을 쓴�
   expect(done.quality.cutNegi).toBeCloseTo((66 + 63.9) / 2);
   expect(reduce(done, delegateCut('negi'))).toBe(done);
   expect(reduce(done, delegateCut('egg'))).toBe(done);
+});
+
+const PREP_JOBS = [NEGI, NEGI, NEGI, NEGI, EGG];
+const boiledAfter = (jobs: number) =>
+  run(
+    newCampaign(SEED),
+    buy({ noodle: 1, negi: 4, egg: 1, bone: 1 }),
+    ...PREP_JOBS.slice(0, jobs).flat(),
+    BOIL,
+    ...PREP_JOBS.slice(jobs).flat(),
+    { kind: 'openShop' },
+  );
+const seated = (state: GameState) => {
+  let next = state;
+  while (night(next).seats.every((seat) => !seat))
+    next = reduce(next, tick(100));
+  return next;
+};
+
+test('육수는 올린 칸까지 1칸부터 6칸까지 끓은 만큼 진하다', () => {
+  for (const [jobsBefore, quality] of [
+    [5, 52.5],
+    [4, 60],
+    [3, 65.25],
+    [2, 69.75],
+    [1, 72.75],
+    [0, 75],
+  ] as const) {
+    const poured = run(seated(boiledAfter(jobsBefore)), ...pour(1_600));
+    expect(bowl(poured).brothQuality).toBeCloseTo(quality);
+  }
+});
+
+test('늦게 올린 육수는 같은 손으로 만들어도 등급이 낮다', () => {
+  const grade = (jobsBefore: number) =>
+    graded(
+      run(
+        seated(boiledAfter(jobsBefore)),
+        ...boil(11_000, 420),
+        ...pour(1_764),
+        NEGI_ON,
+        EGG_ON,
+        serve(0),
+      ),
+    ).grade;
+  expect(grade(0)).toBe('best');
+  expect(grade(5)).toBe('good');
+});
+
+test('칸을 쓸 때마다 함께 끓고, 가게를 열면 남은 칸만큼 더 끓는다', () => {
+  const boiled = run(raw(), buy({ bone: 1 }), BOIL);
+  expect(prep(boiled).pot?.simmered).toBe(1);
+  const cut = cutNegi(boiled);
+  expect(prep(cut).pot?.simmered).toBe(2);
+  expect(prep(run(cut, delegateCut('negi'))).pot?.simmered).toBe(3);
+  expect(run(cut, { kind: 'openShop' }).pot?.simmered).toBe(6);
+});
+
+test('남은 육수는 다음 날 그 진하기 그대로이고 더 끓지 않는다', () => {
+  const next = run(serveAll(open()).state, { kind: 'startNextDay' });
+  expect(next.pot).toMatchObject({ servings: 4, simmered: 6, lit: false });
+  const worked = run(next, buy({ negi: 1 }), ...NEGI);
+  expect(worked.pot).toEqual(next.pot);
+});
+
+const emptyPot = (bone: number): GameState => {
+  const start = open();
+  return { ...start, pot: null, stock: { ...start.stock, bone } };
+};
+
+test('밤에 빈 솥을 누르면 뼈를 쓰고 40초 뒤 1칸 끓인 육수가 나온다', () => {
+  const start = seated(emptyPot(1));
+  const boiling = run(start, POUR);
+  expect(boiling).toMatchObject({ pot: null, stock: { bone: 0 } });
+  expect(night(boiling)).toMatchObject({ soldOut: false, lastCall: false });
+  expect(night(boiling).seats[0]?.kind).toBe('waiting');
+  expect(reduce(boiling, POUR)).toBe(boiling);
+  const almost = run(boiling, tick(39_999));
+  expect(almost.pot).toBeNull();
+  const done = run(almost, tick(1));
+  expect(done.pot).toMatchObject({ servings: 10, simmered: 1 });
+  expect(bowl(run(done, ...pour(1_600))).brothQuality).toBeCloseTo(52.5);
+});
+
+test('마지막 그릇이 덜 찼으면 더 붓고, 다 부었으면 솥을 다시 끓인다', () => {
+  const start = seated(open());
+  const last = lastLadle({ ...start, stock: { ...start.stock, bone: 1 } });
+  const short = run(last, ...pour(1_000));
+  expect(short.pot).toBeNull();
+  const filled = run(short, ...pour(600));
+  expect(bowl(filled).brothMs).toBe(1_600);
+  expect(filled.stock.bone).toBe(1);
+  expect(run(filled, POUR).stock.bone).toBe(0);
+});
+
+test('솥이 비고 뼈도 없으면 품절이라 누를 수 없고 바로 마감한다', () => {
+  const dry = emptyPot(0);
+  expect(reduce(dry, POUR)).toBe(dry);
+  const closed = run({ ...prepared(), pot: null }, { kind: 'openShop' });
+  expect(closed).toMatchObject({ phase: 'closing', soldOut: true });
+});
+
+test('끓는 중에 마감하면 다 끓은 솥이 남는다', () => {
+  const closed = run(emptyPot(1), POUR, { kind: 'stopSeating' });
+  expect(closed).toMatchObject({
+    phase: 'closing',
+    pot: { servings: 10, simmered: 1, lit: false },
+    stock: { bone: 0 },
+  });
 });

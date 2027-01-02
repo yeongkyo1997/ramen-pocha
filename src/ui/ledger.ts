@@ -13,29 +13,30 @@ import { button, element, setText, won } from './dom';
 type Row = {
   readonly name: string;
   readonly bundle: string;
-  readonly have: (stock: GameState['stock']) => string;
+  readonly have: (state: GameState) => string;
 };
 
 const ROWS: Readonly<Record<Ingredient, Row>> = {
   noodle: {
     name: '면',
     bundle: `${BUNDLES.noodle.amount}그릇분`,
-    have: (stock) => `${stock.noodle}그릇분`,
+    have: ({ stock }) => `${stock.noodle}그릇분`,
   },
   negi: {
     name: '파',
     bundle: `${BUNDLES.negi.amount}개`,
-    have: (stock) => `생 ${stock.negi} · 손질 ${stock.cutNegi}`,
+    have: ({ stock }) => `생 ${stock.negi} · 손질 ${stock.cutNegi}`,
   },
   egg: {
     name: '달걀',
     bundle: `${BUNDLES.egg.amount}개`,
-    have: (stock) => `생 ${stock.egg} · 손질 ${stock.cutEgg}`,
+    have: ({ stock }) => `생 ${stock.egg} · 손질 ${stock.cutEgg}`,
   },
   bone: {
     name: '뼈',
     bundle: `${BUNDLES.bone.amount}솥분`,
-    have: (stock) => `${stock.bone}솥분 · 육수 ${stock.broth}그릇`,
+    have: ({ stock, pot }) =>
+      `${stock.bone}솥분 · 육수 ${pot?.servings ?? 0}그릇`,
   },
 };
 
@@ -107,7 +108,12 @@ export function createLedger(
   return {
     render(state: GameState, open: boolean) {
       sheet.hidden = !open;
-      const key = JSON.stringify([state.day, state.money, state.stock]);
+      const key = JSON.stringify([
+        state.day,
+        state.money,
+        state.stock,
+        state.pot,
+      ]);
       if (key !== filledFor) {
         filledFor = key;
         const suggestion = suggestOrder(state);
@@ -120,7 +126,7 @@ export function createLedger(
         `도매상 · 예상 손님 ${guestsPerNight(state.day)}명 · ${won(money)}`,
       );
       for (const { item, have } of lines)
-        setText(have, `있는 것: ${ROWS[item].have(state.stock)}`);
+        setText(have, `있는 것: ${ROWS[item].have(state)}`);
       paint();
     },
   };
@@ -140,14 +146,14 @@ export function createNote(root: HTMLElement) {
     render(state: GameState, open: boolean) {
       note.hidden = !open;
       if (state.phase !== 'service') return;
-      const { stock, night } = state;
+      const { stock, pot, night } = state;
       setText(
         bowls,
-        `라멘 ${servingsLeft({ kitchen: night.kitchen, stock })}그릇`,
+        `라멘 ${servingsLeft({ ...night, stock, pot: state.pot })}그릇`,
       );
       setText(
         left,
-        `면 ${stock.noodle} · 파 ${stock.cutNegi}\n달걀 ${stock.cutEgg} · 육수 ${stock.broth}`,
+        `면 ${stock.noodle} · 파 ${stock.cutNegi}\n달걀 ${stock.cutEgg} · 육수 ${pot?.servings ?? 0}`,
       );
     },
   };

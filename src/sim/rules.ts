@@ -4,13 +4,14 @@ export const SOY_RAMEN_PRICE = 8_000;
 export type Ingredient = 'noodle' | 'negi' | 'egg' | 'bone';
 export type Topping = 'negi' | 'egg';
 
-/** 면은 그릇분, 파와 달걀은 개, 뼈는 솥분, 육수는 그릇으로 센다. */
-export type Stock = Readonly<
-  Record<Ingredient | 'cutNegi' | 'cutEgg' | 'broth', number>
->;
+/** 면은 그릇분, 파와 달걀은 개, 뼈는 솥분으로 센다. */
+export type Stock = Readonly<Record<Ingredient | 'cutNegi' | 'cutEgg', number>>;
 
 export const PREP_SLOTS = 6;
 export const POT_SERVINGS = 10;
+/** 끓인 칸이 1부터 6일 때 뼈의 품질에 곱한다. */
+export const SIMMER: readonly number[] = [0.7, 0.8, 0.87, 0.93, 0.97, 1];
+export const REBOIL_MS = 40_000;
 
 export const BUNDLES: Readonly<
   Record<Ingredient, { readonly amount: number; readonly price: number }>
@@ -30,7 +31,6 @@ export const SOY_RAMEN: Partial<Stock> = {
   noodle: 1,
   cutNegi: 1,
   cutEgg: 1,
-  broth: 1,
 };
 
 export const TOPPINGS: readonly Topping[] = ['negi', 'egg'];

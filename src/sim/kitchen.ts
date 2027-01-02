@@ -1,11 +1,14 @@
 import type { SeatIndex } from './game';
+import { brothAhead, ladle, type Pot, potQuality } from './pot';
 import {
   BROTH_GOOD_MS,
   BROTH_MAX_MS,
   CUT,
   DRAIN_COOK_RATE,
   DRAIN_MIN_MS,
+  INGREDIENT_QUALITY,
   NOODLE_GOOD_MS,
+  REBOIL_MS,
   SOY_RAMEN,
   type Stock,
   TOPPINGS,
@@ -20,6 +23,8 @@ export type Noodle = { readonly boiledMs: number; readonly drainMs: number };
 export type Bowl = {
   readonly noodle: Noodle | null;
   readonly brothMs: number;
+  /** 처음 부을 때의 육수 품질 */
+  readonly brothQuality: number;
   readonly toppings: Readonly<Record<Topping, number>>;
   readonly undo: Topping | null;
 };
@@ -50,11 +55,19 @@ export type Kitchen = {
   readonly said: Said;
 };
 
-export type Station = { readonly kitchen: Kitchen; readonly stock: Stock };
+export type Reboil = { readonly readyAt: number } | null;
+
+export type Station = {
+  readonly kitchen: Kitchen;
+  readonly stock: Stock;
+  readonly pot: Pot;
+  readonly reboil: Reboil;
+};
 
 const EMPTY_BOWL: Bowl = {
   noodle: null,
   brothMs: 0,
+  brothQuality: INGREDIENT_QUALITY,
   toppings: { negi: 0, egg: 0 },
   undo: null,
 };
@@ -96,27 +109,29 @@ export function brothIncludingPour(
 export const bowlReady = (bowl: Bowl): bowl is ReadyBowl =>
   bowl.noodle !== null && bowl.brothMs > 0;
 
-export function canStillFill({ kitchen, stock }: Station, seat: SeatIndex) {
+export function canStillFill(station: Station, seat: SeatIndex) {
+  const { kitchen, stock, pot, reboil } = station;
   const { noodle, brothMs } = kitchen.bowls[seat];
   const noodleLeft =
     noodle !== null || stock.noodle > 0 || kitchen.baskets.some(Boolean);
-  return noodleLeft && (brothMs > 0 || stock.broth > 0);
+  return noodleLeft && (brothMs > 0 || brothAhead(stock, pot, reboil) > 0);
 }
 
-export const canPour = ({ kitchen, stock }: Station, seat: SeatIndex) => {
+export const canPour = ({ kitchen, pot }: Station, seat: SeatIndex) => {
   const { brothMs } = kitchen.bowls[seat];
-  return brothMs < BROTH_MAX_MS && (brothMs > 0 || stock.broth > 0);
+  return brothMs < BROTH_MAX_MS && (brothMs > 0 || pot !== null);
 };
 
-export function servingsLeft({ kitchen, stock }: Station) {
+export function servingsLeft({ kitchen, stock, pot, reboil }: Station) {
   const { bowls, baskets } = kitchen;
+  const broth = brothAhead(stock, pot, reboil);
   const full = bowls.filter(bowlReady).length;
   const needBroth = bowls.filter((b) => b.noodle && b.brothMs === 0).length;
   const needNoodle = bowls.filter((b) => !b.noodle && b.brothMs > 0).length;
   const noodle = stock.noodle + baskets.filter(Boolean).length;
   const finishNoodle = Math.min(needNoodle, noodle);
-  const finishBroth = Math.min(needBroth, stock.broth);
-  const fresh = Math.min(noodle - finishNoodle, stock.broth - finishBroth);
+  const finishBroth = Math.min(needBroth, broth);
+  const fresh = Math.min(noodle - finishNoodle, broth - finishBroth);
   const topped = TOPPINGS.map((topping) => {
     const need = SOY_RAMEN[CUT[topping]] ?? 0;
     const inBowls = bowls.reduce(
@@ -157,6 +172,7 @@ export function pressBasket(
   if (!basket) {
     if (stock.noodle === 0) return station;
     return {
+      ...station,
       stock: { ...stock, noodle: stock.noodle - 1 },
       kitchen: {
         ...kitchen,
@@ -168,7 +184,7 @@ export function pressBasket(
   if (kitchen.hold || seat === null || kitchen.bowls[seat].noodle)
     return station;
   return {
-    stock,
+    ...station,
     kitchen: {
       ...kitchen,
       hold: { kind: 'drain', basket: index, seat, since: now },
@@ -181,17 +197,17 @@ export function releaseBasket(
   index: BasketIndex,
   now: number,
 ): Station {
-  const { kitchen, stock } = station;
+  const { kitchen } = station;
   const { hold } = kitchen;
   const basket = kitchen.baskets[index];
   if (hold?.kind !== 'drain' || hold.basket !== index || !basket)
     return station;
   const drainMs = now - hold.since;
   if (drainMs < DRAIN_MIN_MS)
-    return { stock, kitchen: { ...kitchen, hold: null } };
+    return { ...station, kitchen: { ...kitchen, hold: null } };
   const noodle = { boiledMs: hold.since - basket.droppedAt, drainMs };
   return {
-    stock,
+    ...station,
     kitchen: {
       ...kitchen,
       hold: null,
@@ -205,31 +221,49 @@ export function releaseBasket(
   };
 }
 
+function reboilPot(station: Station, now: number): Station {
+  const { stock, reboil } = station;
+  if (reboil || stock.bone === 0) return station;
+  return {
+    ...station,
+    stock: { ...stock, bone: stock.bone - 1 },
+    reboil: { readyAt: now + REBOIL_MS },
+  };
+}
+
 export function pressPot(station: Station, now: number): Station {
-  const { kitchen, stock } = station;
+  const { kitchen, pot } = station;
   const seat = kitchen.selected;
+  const { brothMs } = seat === null ? EMPTY_BOWL : kitchen.bowls[seat];
+  const toppingUp = brothMs > 0 && brothVerdict(brothMs) === 'under';
+  if (!pot && !toppingUp) return reboilPot(station, now);
   if (kitchen.hold || seat === null || !canPour(station, seat)) return station;
   return {
-    stock,
+    ...station,
     kitchen: { ...kitchen, hold: { kind: 'pour', seat, since: now } },
   };
 }
 
 export function releasePot(station: Station, now: number): Station {
-  const { kitchen, stock } = station;
+  const { kitchen, pot } = station;
   const { hold } = kitchen;
   if (hold?.kind !== 'pour') return station;
   const bowl = kitchen.bowls[hold.seat];
   const brothMs = brothIncludingPour(kitchen, hold.seat, now);
   if (brothMs === bowl.brothMs)
-    return { stock, kitchen: { ...kitchen, hold: null } };
-  const firstPour = bowl.brothMs === 0;
+    return { ...station, kitchen: { ...kitchen, hold: null } };
+  const first = bowl.brothMs === 0 && pot;
   return {
-    stock: firstPour ? { ...stock, broth: stock.broth - 1 } : stock,
+    ...station,
+    pot: first ? ladle(pot) : pot,
     kitchen: {
       ...kitchen,
       hold: null,
-      bowls: withBowl(kitchen, hold.seat, { ...bowl, brothMs }),
+      bowls: withBowl(kitchen, hold.seat, {
+        ...bowl,
+        brothMs,
+        brothQuality: first ? potQuality(first) : bowl.brothQuality,
+      }),
       said: { part: 'broth', seat: hold.seat, at: now },
     },
   };
@@ -243,6 +277,7 @@ export function addTopping(station: Station, topping: Topping): Station {
   const bowl = kitchen.bowls[seat];
   if (!bowl.noodle) return station;
   return {
+    ...station,
     stock: { ...stock, [cut]: stock[cut] - 1 },
     kitchen: {
       ...kitchen,
@@ -256,14 +291,14 @@ export function addTopping(station: Station, topping: Topping): Station {
 }
 
 export function removeTopping(station: Station): Station {
-  const { kitchen, stock } = station;
+  const { kitchen } = station;
   const seat = kitchen.selected;
   if (seat === null) return station;
   const bowl = kitchen.bowls[seat];
   const { undo, toppings } = bowl;
   if (!undo) return station;
   return {
-    stock,
+    ...station,
     kitchen: {
       ...kitchen,
       bowls: withBowl(kitchen, seat, {
@@ -276,19 +311,19 @@ export function removeTopping(station: Station): Station {
 }
 
 export function selectBowl(station: Station, seat: SeatIndex): Station {
-  const { kitchen, stock } = station;
+  const { kitchen } = station;
   return kitchen.selected === seat
     ? station
-    : { stock, kitchen: { ...kitchen, selected: seat } };
+    : { ...station, kitchen: { ...kitchen, selected: seat } };
 }
 
 export function emptyBowl(station: Station, seat: SeatIndex): Station {
-  const { kitchen, stock } = station;
+  const { kitchen } = station;
   const { noodle, brothMs } = kitchen.bowls[seat];
   const held = kitchen.hold?.seat === seat;
   if (!noodle && brothMs === 0 && !held) return station;
   return {
-    stock,
+    ...station,
     kitchen: {
       ...kitchen,
       bowls: withBowl(kitchen, seat, EMPTY_BOWL),
@@ -299,8 +334,8 @@ export function emptyBowl(station: Station, seat: SeatIndex): Station {
 }
 
 export function releaseOnPause(station: Station, now: number): Station {
-  const { kitchen, stock } = station;
+  const { kitchen } = station;
   if (kitchen.hold?.kind === 'drain')
-    return { stock, kitchen: { ...kitchen, hold: null } };
+    return { ...station, kitchen: { ...kitchen, hold: null } };
   return releasePot(station, now);
 }

@@ -103,7 +103,8 @@ export function createHud(
     '장사 시작',
     () => {
       if (current.phase !== 'prep') return;
-      if (current.slots > 0 || sellable(current.stock) === 0) toggle('check');
+      if (current.slots > 0 || sellable(current.stock, current.pot) === 0)
+        toggle('check');
       else dispatch({ kind: 'openShop' });
     },
     actions,
