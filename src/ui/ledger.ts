@@ -1,16 +1,54 @@
 import { depositShown, dueOn, nextPayday, owed } from '../sim/debt';
+import { type Freshness, freshnessOf, isLastNight } from '../sim/freshness';
 import type { Action, GameState } from '../sim/game';
 import { servingsLeft } from '../sim/kitchen';
+import { type Pot, potQuality, simmer } from '../sim/pot';
 import { guestsPerNight } from '../sim/reputation';
 import {
   BUNDLES,
   CUT,
   DEPOSIT,
   type Ingredient,
+  type Perishable,
   SOY_RAMEN,
+  SUPPLIERS,
+  type SupplierId,
 } from '../sim/rules';
-import { NO_ORDER, type Order, orderCost, suggestOrder } from '../sim/stock';
+import {
+  bundlePrice,
+  INGREDIENTS,
+  NO_ORDER,
+  type Order,
+  orderCost,
+  suggestOrder,
+} from '../sim/stock';
 import { button, element, setText, won } from './dom';
+
+const FRESHNESS_WORD: Readonly<Record<Freshness, string>> = {
+  fresh: '싱싱함',
+  okay: '괜찮음',
+  wilted: '시들함',
+};
+
+const freshnessText = (
+  quality: number,
+  item: Perishable,
+  qualityTonight = quality,
+) =>
+  `${FRESHNESS_WORD[freshnessOf(quality)]}${isLastNight(qualityTonight, item) ? ' · 오늘까지' : ''}`;
+
+/** 불에 올린 솥은 남은 칸만큼 더 끓은 뒤에 밤을 맞는다. */
+export const brothFreshnessText = (pot: NonNullable<Pot>, slots: number) =>
+  freshnessText(
+    potQuality(pot),
+    'broth',
+    potQuality(simmer(pot, slots) ?? pot),
+  );
+
+const stockText = (
+  { stock, quality }: GameState,
+  item: 'noodle' | 'cutNegi' | 'cutEgg',
+) => (stock[item] ? ` · ${freshnessText(quality[item], item)}` : '');
 
 type Row = {
   readonly name: string;
@@ -22,25 +60,39 @@ const ROWS: Readonly<Record<Ingredient, Row>> = {
   noodle: {
     name: '면',
     bundle: `${BUNDLES.noodle.amount}그릇분`,
-    have: ({ stock }) => `${stock.noodle}그릇분`,
+    have: (state) => `${state.stock.noodle}그릇분${stockText(state, 'noodle')}`,
   },
   negi: {
     name: '파',
     bundle: `${BUNDLES.negi.amount}개`,
-    have: ({ stock }) => `생 ${stock.negi} · 손질 ${stock.cutNegi}`,
+    have: (state) =>
+      `생 ${state.stock.negi} · 손질 ${state.stock.cutNegi}${stockText(state, 'cutNegi')}`,
   },
   egg: {
     name: '달걀',
     bundle: `${BUNDLES.egg.amount}개`,
-    have: ({ stock }) => `생 ${stock.egg} · 손질 ${stock.cutEgg}`,
+    have: (state) =>
+      `생 ${state.stock.egg} · 손질 ${state.stock.cutEgg}${stockText(state, 'cutEgg')}`,
   },
   bone: {
     name: '뼈',
     bundle: `${BUNDLES.bone.amount}솥분`,
-    have: ({ stock, pot }) =>
-      `${stock.bone}솥분 · 육수 ${pot?.servings ?? 0}그릇`,
+    have: (state) => {
+      const { stock, pot } = state;
+      const slots = state.phase === 'prep' ? state.slots : 0;
+      const broth = pot ? ` · ${brothFreshnessText(pot, slots)}` : '';
+      return `${stock.bone}솥분 · 육수 ${pot?.servings ?? 0}그릇${broth}`;
+    },
   },
 };
+
+const SUPPLIER_NAME: Readonly<Record<SupplierId, string>> = {
+  wholesale: '도매상',
+  market: '시장',
+};
+
+const slotText = (from: SupplierId) =>
+  SUPPLIERS[from].slots ? ` · ${SUPPLIERS[from].slots}칸` : '';
 
 export function debtText(
   { day, money, repaid, phase }: GameState,
@@ -74,6 +126,8 @@ export function createLedger(
   const title = element('p', '', head);
   button('닫기', close, head, 'ghost');
   const debt = element('p', 'debt', sheet);
+  const tabs = element('div', 'suppliers', sheet);
+  const market = element('p', 'supplier-note', sheet);
   const rows = element('div', 'rows', sheet);
   const warning = element(
     'p',
@@ -85,24 +139,34 @@ export function createLedger(
   const total = element('p', '', foot);
   const buy = button(
     '사기',
-    () => dispatch({ kind: 'buy', from: 'wholesale', order: draft }),
+    () => dispatch({ kind: 'buy', from, order: draft }),
     foot,
   );
 
   let draft: Order = NO_ORDER;
   let money = 0;
   let filledFor = '';
+  let from: SupplierId = 'wholesale';
+  let day = 0;
+  let current: GameState;
 
-  const lines = (Object.keys(ROWS) as Ingredient[]).map((item) => {
-    const { name, bundle } = ROWS[item];
+  const suppliers = (Object.keys(SUPPLIER_NAME) as SupplierId[]).map((id) => {
+    const tab = button(
+      `${SUPPLIER_NAME[id]}${slotText(id)}`,
+      () => {
+        from = id;
+        render(current, true);
+      },
+      tabs,
+    );
+    return { id, tab };
+  });
+
+  const lines = INGREDIENTS.map((item) => {
+    const { name } = ROWS[item];
     const row = element('div', 'row', rows);
     const info = element('div', 'info', row);
-    element(
-      'strong',
-      '',
-      info,
-      `${name} ${bundle} ${won(BUNDLES[item].price)}`,
-    );
+    const label = element('strong', '', info);
     const have = element('span', '', info);
     const stepper = element('div', 'stepper', row);
     const change = (by: number) => {
@@ -114,46 +178,64 @@ export function createLedger(
     const count = element('output', '', stepper);
     const more = button('+', () => change(1), stepper, 'ghost');
     more.setAttribute('aria-label', `${name} 한 묶음 더하기`);
-    return { item, have, less, count, more };
+    return { item, label, have, less, count, more };
   });
 
   function paint() {
-    const cost = orderCost(draft, 'wholesale');
-    for (const { item, less, count, more } of lines) {
+    const cost = orderCost(draft, from);
+    for (const { item, label, less, count, more } of lines) {
+      const { name, bundle } = ROWS[item];
+      const price = bundlePrice(item, from);
+      setText(label, `${name} ${bundle} ${won(price)}`);
       setText(count, String(draft[item]));
       less.disabled = draft[item] === 0;
-      more.disabled = cost + BUNDLES[item].price > money;
+      more.disabled = cost + price > money;
     }
-    setText(total, `합계 ${won(cost)}`);
+    setText(total, `합계 ${won(cost)}${slotText(from)}`);
     buy.disabled = cost === 0;
   }
 
-  return {
-    render(state: GameState, open: boolean) {
-      sheet.hidden = !open;
-      const key = JSON.stringify([
-        state.day,
-        state.money,
-        state.stock,
-        state.pot,
-      ]);
-      if (key !== filledFor) {
-        filledFor = key;
-        const suggestion = suggestOrder(state, 'wholesale');
-        draft = suggestion.order;
-        warning.hidden = !suggestion.short;
-      }
-      money = state.money;
-      setText(debt, debtText(state));
-      setText(
-        title,
-        `도매상 · 예상 손님 ${guestsPerNight(state)}명 · ${won(money)}`,
-      );
-      for (const { item, have } of lines)
-        setText(have, `있는 것: ${ROWS[item].have(state)}`);
-      paint();
-    },
-  };
+  function render(state: GameState, open: boolean) {
+    current = state;
+    sheet.hidden = !open;
+    const slots = state.phase === 'prep' ? state.slots : 0;
+    const marketOpen = slots >= SUPPLIERS.market.slots;
+    if (state.day !== day || !marketOpen) from = 'wholesale';
+    day = state.day;
+    const key = JSON.stringify([
+      from,
+      state.day,
+      state.money,
+      state.stock,
+      state.pot,
+    ]);
+    if (key !== filledFor) {
+      filledFor = key;
+      const suggestion = suggestOrder(state, from);
+      draft = suggestion.order;
+      warning.hidden = !suggestion.short;
+    }
+    money = state.money;
+    setText(debt, debtText(state));
+    setText(title, `예상 손님 ${guestsPerNight(state)}명 · ${won(money)}`);
+    for (const { id, tab } of suppliers) {
+      tab.classList.toggle('ghost', id !== from);
+      tab.setAttribute('aria-pressed', String(id === from));
+      tab.disabled = id === 'market' && !marketOpen;
+    }
+    market.hidden = marketOpen && from !== 'market';
+    setText(
+      market,
+      marketOpen
+        ? '시장은 더 좋은 재료를 비싸게 팔아요. 살 때 1칸을 써요.'
+        : '남은 칸이 없어 시장에 갈 수 없어요.',
+    );
+    for (const { item, have } of lines)
+      setText(have, `있는 것: ${ROWS[item].have(state)}`);
+    paint();
+  }
+
+  return { render };
 }
 
 export function createNote(root: HTMLElement) {
