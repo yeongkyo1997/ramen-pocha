@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type DecorTier, decorTier, earnedDecor } from '../sim/debt';
 import type { GameState } from '../sim/game';
+import { paintPaper, separatePaper } from './pocha';
 
 type Lit = Exclude<DecorTier, 0>;
 
@@ -81,7 +82,12 @@ function group(x: number, y: number, z: number, ...parts: THREE.Object3D[]) {
 }
 
 export function createDecor(pocha: THREE.Object3D) {
+  const small: {
+    readonly tier: Lit;
+    readonly papers: readonly THREE.MeshBasicMaterial[];
+  }[] = [];
   const lantern = (
+    tier: Lit,
     name: string,
     size: number,
     x: number,
@@ -93,6 +99,7 @@ export function createDecor(pocha: THREE.Object3D) {
     const copy = model.clone();
     copy.position.set(x, y, z);
     copy.scale.multiplyScalar(size);
+    small.push({ tier, papers: separatePaper(copy) });
     return copy;
   };
 
@@ -139,12 +146,12 @@ export function createDecor(pocha: THREE.Object3D) {
     { tier: 1, nodes: [roof], staggers: 1 },
     {
       tier: 1,
-      nodes: [lantern('lantern_fl', 0.5, -0.86, 2.2, 0.46)],
+      nodes: [lantern(1, 'lantern_fl', 0.5, -0.86, 2.2, 0.46)],
       staggers: 1,
     },
     {
       tier: 1,
-      nodes: [lantern('lantern_fr', 0.5, 0.86, 2.2, 0.46)],
+      nodes: [lantern(1, 'lantern_fr', 0.5, 0.86, 2.2, 0.46)],
       staggers: 1,
     },
     ...Array.from(
@@ -161,12 +168,12 @@ export function createDecor(pocha: THREE.Object3D) {
     { tier: 2, nodes: [flag], staggers: 1 },
     {
       tier: 2,
-      nodes: [lantern('lantern_fl', 0.6, -0.99, 1.06, 0.57)],
+      nodes: [lantern(2, 'lantern_fl', 0.6, -0.99, 1.06, 0.57)],
       staggers: 1,
     },
     {
       tier: 2,
-      nodes: [lantern('lantern_fr', 0.6, 0.99, 1.06, 0.57)],
+      nodes: [lantern(2, 'lantern_fr', 0.6, 0.99, 1.06, 0.57)],
       staggers: 1,
     },
   ];
@@ -196,28 +203,63 @@ export function createDecor(pocha: THREE.Object3D) {
 
   let tier: DecorTier = 0;
   let earned: DecorTier = 0;
+  let held: DecorTier = 0;
   let cued = false;
+  let ended = false;
   let glow = 0;
   let reveal: { readonly from: DecorTier; ms: number } | null = null;
 
   const isNew = (item: Item, from: DecorTier) =>
     item.tier > from && item.tier <= tier;
 
+  function light(level: number, lit: number) {
+    glow = level * lit;
+    glass.color.set(0xffe2a0).multiplyScalar(0.25 + 0.55 * lit + 0.2 * glow);
+    for (const board of [sign, banner])
+      board.material.color.setScalar(0.35 + 0.4 * lit + 0.2 * glow);
+  }
+
   return {
     root,
     show(state: GameState | undefined, level: number) {
-      earned = state ? earnedDecor(state) : 0;
       const closing = state?.phase === 'closing' ? state : undefined;
-      cued = closing !== undefined && (cued || closing.page !== 'money');
+      const ending = state?.phase === 'ending' ? state : undefined;
+      // 12일째에 따라잡은 몫은 정산이 아니라 엔딩 장면에서 켠다.
+      if (ending) {
+        earned = decorTier(ending.repaid);
+        held = earnedDecor(ending);
+      } else {
+        earned = state ? earnedDecor(state) : 0;
+        held = closing ? decorTier(closing.morning.repaid) : earned;
+      }
+      cued = closing
+        ? cued || closing.page !== 'money'
+        : Boolean(ending) && ended && cued;
+      ended = Boolean(ending);
       if (!reveal || !cued) {
-        const held = closing && !cued;
-        tier = held ? decorTier(closing.morning.repaid) : earned;
+        tier = cued ? earned : held;
         reveal = null;
       }
-      glow = level;
-      glass.color.set(0xffe2a0).multiplyScalar(0.8 + 0.2 * level);
-      for (const board of [sign, banner])
-        board.material.color.setScalar(0.75 + 0.2 * level);
+      light(level, 1);
+      for (const { papers } of small)
+        for (const material of papers)
+          material.color.setScalar(0.55 + 0.75 * level);
+    },
+    /** 장면을 처음부터 다시 보여줄 때 따라잡은 장식을 도로 숨긴다. */
+    rewind() {
+      cued = false;
+      reveal = null;
+      tier = held;
+    },
+    get lanterns() {
+      return small.filter((lantern) => lantern.tier <= tier).length;
+    },
+    /** lit는 켜진 초롱의 몫이고, 전구와 간판도 따라서 어두워진다. */
+    lightLanterns(levels: readonly number[], level: number, lit: number) {
+      const on = small.filter((lantern) => lantern.tier <= tier);
+      for (const [i, { papers }] of on.entries())
+        paintPaper(papers, levels[i] ?? 0);
+      light(level, lit);
     },
     cue() {
       if (cued) return;
