@@ -1,3 +1,4 @@
+import type { Calendar } from '../src/sim/calendar';
 import {
   type Action,
   type GameState,
@@ -9,6 +10,7 @@ import { type Guest, orderOf } from '../src/sim/guests';
 import type { BasketIndex } from '../src/sim/kitchen';
 import {
   type BrothId,
+  LAST_DAY,
   MENUS,
   type SupplierId,
   TOPPINGS,
@@ -242,8 +244,12 @@ export const withPreppedStock = (state: GameState): GameState => ({
 export const nextDay = (state: GameState) =>
   run(state, { kind: 'startNextDay' });
 
+export const ORDINARY: Calendar = Array<null>(LAST_DAY).fill(null);
+
+/** 특별한 날이 없는 달력으로 원하는 날의 아침을 만든다. */
 export const morning = (day: number, money: number, repaid = 0): GameState => ({
   ...newCampaign(SEED),
+  calendar: ORDINARY,
   day,
   money,
   repaid,

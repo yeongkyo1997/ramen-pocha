@@ -252,6 +252,59 @@ export const RACK_HOLD_MS = 20_000;
 export const BROTH_GOOD_MS = [1_500, 1_700] as const;
 export const BROTH_MAX_MS = 2_300;
 
+export type SpecialDay = 'rain' | 'cold' | 'festival' | 'gourmets' | 'sale';
+
+/** 3일째부터 마지막 날까지에 섞어 넣는다. 남는 날은 평범한 날이다. */
+export const SPECIALS: readonly SpecialDay[] = [
+  'rain',
+  'rain',
+  'cold',
+  'festival',
+  'gourmets',
+  'sale',
+];
+export const FIRST_SPECIAL_DAY = 3;
+export const MOST_SPECIAL_IN_ROW = 2;
+export const SPECIAL_LIMITS: Readonly<
+  Partial<
+    Record<SpecialDay, { readonly first?: number; readonly last?: number }>
+  >
+> = { gourmets: { first: 5 }, sale: { last: 10 } };
+
+export type DayEffects = {
+  readonly extraGuests: number;
+  readonly patienceMs: number;
+  readonly extraFastTipTimes: number;
+  readonly hurryShare: number;
+  /** null이면 평판 단계의 비율을 쓴다. */
+  readonly gourmetShare: number | null;
+  readonly brothTip: number;
+};
+
+export const ORDINARY_DAY: DayEffects = {
+  extraGuests: 0,
+  patienceMs: 0,
+  extraFastTipTimes: 0,
+  hurryShare: HURRY_SHARE,
+  gourmetShare: null,
+  brothTip: 0,
+};
+
+/** 평범한 날과 다른 것만 적는다. */
+export const SPECIAL_EFFECTS: Readonly<
+  Record<SpecialDay, Partial<DayEffects>>
+> = {
+  rain: { extraGuests: -2, brothTip: 2_000 },
+  cold: { patienceMs: -5_000, extraFastTipTimes: 1 },
+  festival: { extraGuests: 4, hurryShare: 0.4 },
+  gourmets: { gourmetShare: 0.5 },
+  sale: {},
+};
+/** 국물 팁은 싱싱한 육수에만 붙는다. */
+export const BROTH_TIP_LEAST = FRESHNESS_LEAST.fresh;
+export const LEAST_GUESTS = 6;
+export const SALE_PRICE_TIMES = 0.5;
+
 export const ARRIVAL_WEIGHTS: readonly number[] = [1, 2, 4, 4, 2, 1];
 
 const closingHour = (day: number) => (day === 1 ? 22.5 : 24);

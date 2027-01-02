@@ -1,9 +1,11 @@
+import { type Calendar, effectsOn } from './calendar';
 import { extraGuests } from './debt';
 import type { Grade } from './grade';
 import {
   FIRST_NIGHT_GUESTS,
   GUESTS,
   type GuestType,
+  LEAST_GUESTS,
   REPUTATION,
   REPUTATION_STAGES,
 } from './rules';
@@ -66,14 +68,21 @@ export const guestsPerNight = ({
   day,
   reputation,
   repaid,
+  calendar,
 }: {
   readonly day: number;
   readonly reputation: number;
   readonly repaid: number;
+  readonly calendar: Calendar;
 }) =>
   day === 1
     ? FIRST_NIGHT_GUESTS
-    : nightOf(reputation).guests + extraGuests(repaid);
+    : Math.max(
+        LEAST_GUESTS,
+        nightOf(reputation).guests +
+          extraGuests(repaid) +
+          effectsOn({ calendar, day }).extraGuests,
+      );
 
 export const gourmetShare = (reputation: number) =>
   nightOf(reputation).gourmetShare;

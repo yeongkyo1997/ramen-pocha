@@ -121,7 +121,7 @@ const creditText = (order: Order, state: GameState) =>
     )
     .join(
       ', ',
-    )}\n외상 ${won(orderCost(order, 'wholesale'))}은 오늘 정산에서 가장 먼저 갚아요`;
+    )}\n외상 ${won(orderCost(order, 'wholesale', state.sale))}은 오늘 정산에서 가장 먼저 갚아요`;
 
 /** 차슈는 차슈를 올리는 레시피가 있거나 가진 것이 있을 때만 보인다. */
 export const usesChashu = ({ owned, stock }: GameState) =>
@@ -231,12 +231,17 @@ export function createLedger(
   });
 
   function paint() {
-    const cost = orderCost(draft, from);
+    const { sale } = current;
+    const cost = orderCost(draft, from, sale);
     for (const { item, label, less, count, more } of lines) {
       const { name } = ROWS[item];
       const unit = ROWS[item].unit(current);
-      const price = bundlePrice(item, from);
-      setText(label, `${name} ${BUNDLES[item].amount}${unit} ${won(price)}`);
+      const price = bundlePrice(item, from, sale);
+      const half = item === sale ? ' · 반값' : '';
+      setText(
+        label,
+        `${name} ${BUNDLES[item].amount}${unit} ${won(price)}${half}`,
+      );
       setText(count, String(draft[item]));
       less.disabled = draft[item] === 0;
       more.disabled = cost + price > money;

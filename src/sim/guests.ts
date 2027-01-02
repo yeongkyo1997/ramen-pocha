@@ -1,14 +1,16 @@
+import { type Calendar, effectsOn } from './calendar';
 import type { Grade } from './grade';
 import { toppingsOf } from './menu';
 import { gourmetShare } from './reputation';
 import { nextRandom } from './rng';
 import {
+  BROTH_TIP_LEAST,
+  type DayEffects,
   DEBUT_WEIGHT,
   EXTRA_PRICE,
   EXTRA_SHARE,
   GUESTS,
   type GuestType,
-  HURRY_SHARE,
   MENUS,
   type MenuId,
   REQUEST_FIRST_DAY,
@@ -72,19 +74,39 @@ export const priceOf = ({ request, menu }: Guest) =>
   MENUS[menu].price +
   (request?.kind === 'extra' ? EXTRA_PRICE[request.topping] : 0);
 
-export type Tip = { readonly best: number; readonly fast: number };
+export type Tip = {
+  readonly best: number;
+  readonly fast: number;
+  readonly broth: number;
+};
 
-export function tipOf({ type }: Guest, grade: Grade, fast: boolean): Tip {
+export const tipSum = ({ best, fast, broth }: Tip) => best + fast + broth;
+
+export function tipOf(
+  { type }: Guest,
+  grade: Grade,
+  fast: boolean,
+  { extraFastTipTimes, brothTip }: DayEffects,
+  brothQuality: number,
+): Tip {
   const { bestTipTimes, fastTipTimes } = GUESTS[type];
+  const liked = grade !== 'poor';
   return {
     best: grade === 'best' ? TIP_BEST * bestTipTimes : 0,
-    fast: fast && grade !== 'poor' ? TIP_FAST * fastTipTimes : 0,
+    fast: fast && liked ? TIP_FAST * (fastTipTimes + extraFastTipTimes) : 0,
+    broth: liked && brothQuality >= BROTH_TIP_LEAST ? brothTip : 0,
   };
 }
 
-function drawType(day: number, reputation: number, random: number): GuestType {
-  const gourmet = day >= GUESTS.gourmet.firstDay ? gourmetShare(reputation) : 0;
-  const hurry = day >= GUESTS.hurry.firstDay ? HURRY_SHARE : 0;
+function drawType(
+  day: number,
+  reputation: number,
+  { gourmetShare: special, hurryShare }: DayEffects,
+  random: number,
+): GuestType {
+  const usual = day >= GUESTS.gourmet.firstDay ? gourmetShare(reputation) : 0;
+  const gourmet = special ?? usual;
+  const hurry = day >= GUESTS.hurry.firstDay ? hurryShare : 0;
   if (random < gourmet) return 'gourmet';
   return random < gourmet + hurry ? 'hurry' : 'normal';
 }
@@ -102,17 +124,25 @@ function drawRequest(
 }
 
 export function drawGuest(
-  day: number,
-  reputation: number,
+  {
+    day,
+    reputation,
+    calendar,
+    menus,
+  }: {
+    readonly day: number;
+    readonly reputation: number;
+    readonly calendar: Calendar;
+    readonly menus: readonly MenuId[];
+  },
   rng: number,
-  menus: readonly MenuId[],
 ): [Visitor, number] {
   const [type, next] = nextRandom(rng);
   const [request, last] = nextRandom(next);
   const [pick, after] = menus.length > 1 ? nextRandom(last) : [0, last];
   return [
     {
-      type: drawType(day, reputation, type),
+      type: drawType(day, reputation, effectsOn({ calendar, day }), type),
       request: drawRequest(day, request, toppingsOf(menus)),
       pick,
     },

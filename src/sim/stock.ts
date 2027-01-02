@@ -1,3 +1,4 @@
+import type { Calendar } from './calendar';
 import { toppingsOf } from './menu';
 import { brothAhead, type Pots } from './pot';
 import { guestsPerNight } from './reputation';
@@ -11,6 +12,7 @@ import {
   type Ingredient,
   MENUS,
   type MenuId,
+  SALE_PRICE_TIMES,
   type ShopId,
   type Stock,
   SUPPLIERS,
@@ -85,12 +87,22 @@ function perBowl(menus: readonly MenuId[]) {
   };
 }
 
-export const bundlePrice = (item: Ingredient, from: SupplierId) =>
-  BUNDLES[item].price * SUPPLIERS[from].priceTimes;
+export const bundlePrice = (
+  item: Ingredient,
+  from: SupplierId,
+  sale: Topping | null,
+) =>
+  BUNDLES[item].price *
+  SUPPLIERS[from].priceTimes *
+  (item === sale ? SALE_PRICE_TIMES : 1);
 
-export const orderCost = (order: Order, from: SupplierId) =>
+export const orderCost = (
+  order: Order,
+  from: SupplierId,
+  sale: Topping | null,
+) =>
   INGREDIENTS.reduce(
-    (sum, item) => sum + order[item] * bundlePrice(item, from),
+    (sum, item) => sum + order[item] * bundlePrice(item, from, sale),
     0,
   );
 
@@ -142,10 +154,14 @@ export function suggestOrder(
     pots,
     menus,
     owned,
+    calendar,
+    sale,
   }: {
     readonly day: number;
     readonly reputation: number;
     readonly repaid: number;
+    readonly calendar: Calendar;
+    readonly sale: Topping | null;
     readonly money: number;
     readonly stock: Stock;
     readonly pots: Pots;
@@ -154,8 +170,9 @@ export function suggestOrder(
   },
   from: SupplierId,
 ): { readonly order: Order; readonly short: boolean } {
-  const guests = guestsPerNight({ day, reputation, repaid });
-  return fill(stock, pots, menus, gearOf(owned), guests, from, money);
+  const guests = guestsPerNight({ day, reputation, repaid, calendar });
+  const gear = gearOf(owned);
+  return fill(stock, pots, menus, gear, guests, from, sale, money);
 }
 
 export function creditOrder({
@@ -163,11 +180,13 @@ export function creditOrder({
   stock,
   pots,
   owned,
+  sale,
 }: {
   readonly money: number;
   readonly stock: Stock;
   readonly pots: Pots;
   readonly owned: readonly ShopId[];
+  readonly sale: Topping | null;
 }): Order | null {
   const { order } = fill(
     stock,
@@ -176,9 +195,10 @@ export function creditOrder({
     gearOf(owned),
     CREDIT_SERVINGS,
     'wholesale',
+    sale,
     Number.POSITIVE_INFINITY,
   );
-  return orderCost(order, 'wholesale') > money ? order : null;
+  return orderCost(order, 'wholesale', sale) > money ? order : null;
 }
 
 function fill(
@@ -188,6 +208,7 @@ function fill(
   gear: Gear,
   target: number,
   from: SupplierId,
+  sale: Topping | null,
   money: number,
 ): { readonly order: Order; readonly short: boolean } {
   const need = perBowl(menus);
@@ -207,7 +228,8 @@ function fill(
       .sort((a, b) => ready(a) - ready(b));
     if (!least) return { order, short: false };
     const more = least === 'bone' ? bonesToNextPot() : 1;
-    if (orderCost(order, from) + bundlePrice(least, from) * more > money)
+    const price = bundlePrice(least, from, sale) * more;
+    if (orderCost(order, from, sale) + price > money)
       return { order, short: true };
     order[least] += more;
   }

@@ -9,7 +9,7 @@ import {
   stationOf,
 } from '../sim/game';
 import type { Grade, Reason } from '../sim/grade';
-import type { Request } from '../sim/guests';
+import { type Request, tipSum } from '../sim/guests';
 import { type Bowl, servingsLeft, wrongBroth } from '../sim/kitchen';
 import {
   GAME_HOUR_MS,
@@ -88,7 +88,7 @@ function seatText(seat: NonNullable<Seat>, bowl: Bowl) {
       .filter(Boolean)
       .join('\n');
   const { grade, reason } = seat;
-  const tip = seat.tip.best + seat.tip.fast;
+  const tip = tipSum(seat.tip);
   return [
     GRADE_WORD[grade],
     reason && grade !== 'best' ? REASON_WORD[reason] : '',
