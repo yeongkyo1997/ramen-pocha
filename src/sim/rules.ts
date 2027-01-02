@@ -40,6 +40,8 @@ export const DISCARD_BELOW = 40;
 export const FRESHNESS_LEAST = { fresh: 70, okay: 50 } as const;
 
 export const PREP_SLOTS = 6;
+/** 큰 도마가 있으면 한 번의 손질에 만드는 묶음. */
+export const BIG_BOARD_BUNDLES = 2;
 export const POT_SERVINGS = 10;
 export const CREDIT_SERVINGS = 6;
 /** 끓인 칸이 1부터 6일 때 뼈의 품질에 곱한다. */
@@ -136,7 +138,7 @@ export const SHOP: Readonly<
   extraBasket: { price: 20_000, made: false },
   bigPot: { price: 30_000, made: false },
   noodleStand: { price: 30_000, made: false },
-  bigBoard: { price: 20_000, made: false },
+  bigBoard: { price: 20_000, made: true },
   fridge: { price: 20_000, made: false },
   stove: { price: 50_000, made: false },
 };

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { App } from '../app';
 import { type GameState, isRunning, type Phase } from '../sim/game';
 import { BROTHS, type BrothId, SIMMER, type Topping } from '../sim/rules';
-import { brothsOf } from '../sim/shop';
+import { brothsOf, gearOf } from '../sim/shop';
 import { applyPose, fitPose, mixPose, type View, views } from './camera';
 import {
   type Box,
@@ -13,6 +13,7 @@ import {
 } from './cookware';
 import { createGuests } from './guests';
 import type { Pocha } from './pocha';
+import { createUpgrades } from './upgrades';
 
 type Light = {
   readonly sky: number;
@@ -125,9 +126,10 @@ export function createStage(
   const guests = createGuests();
   const cookware = createCookware(pocha.root);
   const burners = createBurners(pocha.root);
+  const upgrades = createUpgrades(pocha.root);
   const boiling = BROTHS.map((broth) => ({ broth, ...createBoiling(broth) }));
   scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
-  scene.add(burners.root, ...boiling.map(({ root }) => root));
+  scene.add(burners.root, upgrades.root, ...boiling.map(({ root }) => root));
 
   let shown: Scene | undefined;
   let blend = 0;
@@ -185,6 +187,7 @@ export function createStage(
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
     burners.applyAfterView();
+    upgrades.applyAfterView();
     cookware.applyAfterView();
     renderer.render(scene, camera);
 
@@ -270,7 +273,9 @@ export function createStage(
       pocha.setGlow(light.glow);
       const night = state?.phase === 'service' ? state.night : undefined;
       guests.show(night?.seats);
-      cookware.show(night);
+      const gear = gearOf(state?.owned ?? []);
+      cookware.show(night, gear);
+      upgrades.show(gear);
       burners.show(
         state !== undefined && brothsOf(state.owned).includes('pork'),
       );

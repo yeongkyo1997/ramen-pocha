@@ -86,6 +86,7 @@ import {
 import {
   brothsOf,
   costOf,
+  gearOf,
   inShopOrder,
   ownedMenus,
   recipesIn,
@@ -542,8 +543,11 @@ function delivered(
 }
 
 function startCut(state: Prep, ingredient: Topping): Prep {
-  const { slots, stock, pots } = state;
-  const count = Math.min(stock[ingredient], BUNDLES[ingredient].amount);
+  const { slots, stock, pots, owned } = state;
+  const count = Math.min(
+    stock[ingredient],
+    BUNDLES[ingredient].amount * gearOf(owned).cutBundles,
+  );
   if (slots === 0 || count === 0) return state;
   return {
     ...state,

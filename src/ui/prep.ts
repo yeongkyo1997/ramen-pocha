@@ -10,7 +10,7 @@ import {
   TOPPINGS,
   type Topping,
 } from '../sim/rules';
-import { brothsOf } from '../sim/shop';
+import { brothsOf, gearOf } from '../sim/shop';
 import { sellable } from '../sim/stock';
 import { button, element, setText } from './dom';
 import { brothFreshnessText, usesChashu } from './ledger';
@@ -97,7 +97,10 @@ export function createPrepPanel(
         delegate.node.disabled = reduce(state, delegate.action) === state;
         if (best !== null)
           setText(delegate.cost, `${Math.round(best * DELEGATE_SHARE)}점`);
-        const count = Math.min(stock[item], BUNDLES[item].amount);
+        const count = Math.min(
+          stock[item],
+          BUNDLES[item].amount * gearOf(state.owned).cutBundles,
+        );
         node.disabled = reduce(state, action) === state;
         setText(cost, count ? `1칸 · ${count}개` : '1칸 · 생 재료 없음');
       }
