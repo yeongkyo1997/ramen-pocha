@@ -1579,10 +1579,9 @@ test('팔 것이 없어 바로 마감해도 빚을 갚는다', () => {
   });
 });
 
-test('12일째에는 다음 날이 없고, 마무리하면 엔딩이며 첫날부터 새로 시작한다', () => {
+test('12일째에는 다음 날이 없고, 마무리하면 엔딩이며 더 할 행동이 없다', () => {
   const eleventh = idleDay(morning(11, 0));
   expect(reduce(eleventh, { kind: 'finish' })).toBe(eleventh);
-  expect(reduce(eleventh, { kind: 'restart', seed: 1 })).toBe(eleventh);
 
   const last = run(idleDay(morning(12, 0)), {
     kind: 'turnPage',
@@ -1591,7 +1590,6 @@ test('12일째에는 다음 날이 없고, 마무리하면 엔딩이며 첫날�
   for (const action of [
     { kind: 'startNextDay' },
     { kind: 'turnPage', page: 'tomorrow' },
-    { kind: 'restart', seed: 1 },
   ] as const)
     expect(reduce(last, action)).toBe(last);
 
@@ -1611,7 +1609,6 @@ test('12일째에는 다음 날이 없고, 마무리하면 엔딩이며 첫날�
     { kind: 'finish' },
   ] as const)
     expect(reduce(end, action)).toBe(end);
-  expect(run(end, { kind: 'restart', seed: SEED })).toEqual(newCampaign(SEED));
 });
 
 const OPEN: Action = { kind: 'openShop' };

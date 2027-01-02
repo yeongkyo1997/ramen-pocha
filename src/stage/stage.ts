@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { App } from '../app';
 import { type GameState, isRunning, type Phase } from '../sim/game';
 import { SIMMER, type Topping } from '../sim/rules';
 import { applyPose, fitPose, mixPose, type View, views } from './camera';
@@ -13,7 +14,11 @@ type Light = {
   readonly glow: number;
 };
 
-const lighting: Record<Phase, Light> = {
+/** 게임의 단계이거나 시작 화면 */
+type Scene = Phase | 'title';
+
+const lighting: Record<Scene, Light> = {
+  title: { sky: 0x12141f, ambient: 0.7, sun: 0.25, glow: 1 },
   prep: { sky: 0xd98a5b, ambient: 2.2, sun: 2.4, glow: 0 },
   service: { sky: 0x12141f, ambient: 0.7, sun: 0.25, glow: 1 },
   closing: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35 },
@@ -22,11 +27,21 @@ const lighting: Record<Phase, Light> = {
 
 type Street = Exclude<View, 'board'>;
 
-const phaseView: Record<Phase, Street> = {
+const sceneView: Record<Scene, Street> = {
+  title: 'front',
   prep: 'kitchen',
   service: 'kitchen',
   closing: 'front',
   ending: 'front',
+};
+
+/** 화면 아래나 오른쪽을 판이 가려서, 남은 자리에 포차를 맞추는 곳 */
+const HAS_PANEL: Record<Scene, boolean> = {
+  title: true,
+  prep: false,
+  service: false,
+  closing: true,
+  ending: false,
 };
 
 type Leg = { readonly to: number; readonly ms: number };
@@ -61,13 +76,13 @@ export type Placement = {
 type Listeners = {
   onTime(ms: number): void;
   onDraw(placement: Placement): void;
-  coveredByLedger(): { readonly right: number; readonly bottom: number };
+  coveredByPanel(): { readonly right: number; readonly bottom: number };
 };
 
-function boilingOf(state: GameState): [level: number, ms: number] {
-  if (state.phase === 'prep')
+function boilingOf(state: GameState | undefined): [level: number, ms: number] {
+  if (state?.phase === 'prep')
     return [state.pot?.lit ? state.pot.simmered : 0, 0];
-  if (state.phase !== 'service') return [0, 0];
+  if (state?.phase !== 'service') return [0, 0];
   const { reboil, elapsed } = state.night;
   return [reboil ? SIMMER.length : (state.pot?.simmered ?? 0), elapsed];
 }
@@ -100,7 +115,7 @@ export function createStage(
   scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
   scene.add(boiling.root);
 
-  let shown: Phase | undefined;
+  let shown: Scene | undefined;
   let blend = 0;
   let legs: Leg[] = [];
   let from = 0;
@@ -114,7 +129,7 @@ export function createStage(
   let zoomTo = 0;
   let room = 0;
   let roomTo = 0;
-  let coveredByLedger = { right: 0, bottom: 0 };
+  let covered = { right: 0, bottom: 0 };
 
   function travel(next: readonly Leg[]) {
     legs = [...next];
@@ -137,10 +152,10 @@ export function createStage(
 
   function draw() {
     const { clientWidth: width, clientHeight: height } = canvas;
-    if (roomTo) coveredByLedger = listeners.coveredByLedger();
+    if (roomTo) covered = listeners.coveredByPanel();
     const share = THREE.MathUtils.smoothstep(room, 0, 1);
-    const openWidth = width - coveredByLedger.right * share;
-    const openHeight = height - coveredByLedger.bottom * share;
+    const openWidth = width - covered.right * share;
+    const openHeight = height - covered.bottom * share;
     const pose = mixPose(
       mixPose(
         fitPose('front', openWidth, openHeight),
@@ -226,25 +241,30 @@ export function createStage(
   window.addEventListener('resize', resize);
 
   return {
-    render(state: GameState) {
-      const light = lighting[state.phase];
+    render(app: App) {
+      const state = app.screen === 'game' ? app.state : undefined;
+      const scene: Scene = state?.phase ?? 'title';
+      const light = lighting[scene];
       background.set(light.sky);
       ambient.intensity = light.ambient;
       sun.intensity = light.sun;
       pocha.setGlow(light.glow);
-      guests.show(state.phase === 'service' ? state.night.seats : undefined);
-      cookware.show(state.phase === 'service' ? state.night : undefined);
+      const night = state?.phase === 'service' ? state.night : undefined;
+      guests.show(night?.seats);
+      cookware.show(night);
       boiling.show(...boilingOf(state));
-      running = isRunning(state);
+      running = state !== undefined && isRunning(state);
       if (!running) clock = undefined;
 
-      const to = BLEND[phaseView[state.phase]];
-      roomTo = state.phase === 'closing' ? 1 : 0;
-      if (shown === undefined) blend = to;
-      else if (shown === 'prep' && state.phase === 'service') travel(OPENING);
-      else if (shown !== state.phase) travel([{ to, ms: MOVE_MS }]);
-      shown = state.phase;
-      zoomTo = state.phase === 'prep' && state.cutting ? 1 : 0;
+      const to = BLEND[sceneView[scene]];
+      roomTo = HAS_PANEL[scene] ? 1 : 0;
+      if (shown === undefined) {
+        blend = to;
+        room = roomTo;
+      } else if (shown === 'prep' && scene === 'service') travel(OPENING);
+      else if (shown !== scene) travel([{ to, ms: MOVE_MS }]);
+      shown = scene;
+      zoomTo = state?.phase === 'prep' && state.cutting ? 1 : 0;
       wake();
     },
   };

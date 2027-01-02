@@ -15,7 +15,8 @@ import {
   REPUTATION,
   SOY_RAMEN_PRICE,
 } from '../sim/rules';
-import { button, element, setText, won } from './dom';
+import { button, coveredBy, element, setText, won } from './dom';
+import type { Session } from './hud';
 import { debtText } from './ledger';
 
 type Closing = Extract<GameState, { phase: 'closing' }>;
@@ -169,7 +170,7 @@ function createMoneyPage(parent: HTMLElement) {
   };
 }
 
-function createReputationPage(parent: HTMLElement) {
+function createReputationPage(parent: HTMLElement, saves: () => boolean) {
   const page = element('div', '', parent);
   element('p', '', page, '오늘의 평판');
   const name = element('p', 'stage-name', page);
@@ -181,6 +182,12 @@ function createReputationPage(parent: HTMLElement) {
   const reasons = element('div', '', page);
   const missed = element('p', 'closing-note', page);
   const discarded = element('p', 'closing-note', page);
+  const saved = element(
+    'p',
+    'closing-note',
+    page,
+    '자동으로 저장돼요. 오래 열지 않으면 브라우저가 지울 수 있어요.',
+  );
 
   const widen = (from: number, to: number, delay: number) =>
     fill.animate([{ width: `${from}%` }, { width: `${to}%` }], {
@@ -235,6 +242,7 @@ function createReputationPage(parent: HTMLElement) {
         mark.className = points > 0 ? 'up' : 'down';
         mark.textContent = (points > 0 ? '▲' : '▼').repeat(arrows);
       }
+      saved.hidden = state.day !== 1 || !saves();
       missed.hidden = state.missed === 0;
       setText(missed, `놓친 손님 ${state.missed}명`);
       discarded.hidden = state.discarded.length === 0;
@@ -247,13 +255,14 @@ function createReputationPage(parent: HTMLElement) {
 export function createClosing(
   root: HTMLElement,
   dispatch: (action: Action) => void,
+  { signal, saves }: Session,
 ) {
   const sheet = element('section', 'closing', root);
   sheet.setAttribute('aria-label', '마감 정산');
   sheet.hidden = true;
   const body = element('div', 'closing-body', sheet);
   const money = createMoneyPage(body);
-  const reputation = createReputationPage(body);
+  const reputation = createReputationPage(body, saves);
   const tomorrow = element('div', '', body);
   const coming = element('p', 'earned', tomorrow);
   const debt = element('p', 'debt', tomorrow);
@@ -285,8 +294,8 @@ export function createClosing(
   const showAll = () => {
     if (!sheet.hidden) money.skip();
   };
-  document.addEventListener('pointerdown', showAll);
-  document.addEventListener('keydown', showAll);
+  document.addEventListener('pointerdown', showAll, { signal });
+  document.addEventListener('keydown', showAll, { signal });
 
   let shown: ClosingPage | undefined;
 
@@ -318,11 +327,6 @@ export function createClosing(
         `내일 손님 ${guestsPerNight({ ...state, day: state.day + 1 })}명`,
       );
     },
-    coveredByLedger() {
-      const { offsetWidth: width, offsetHeight: height } = sheet;
-      return width < root.clientWidth
-        ? { right: width, bottom: 0 }
-        : { right: 0, bottom: height };
-    },
+    coveredByLedger: () => coveredBy(sheet),
   };
 }

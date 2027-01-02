@@ -1,7 +1,9 @@
-import { type Action, newCampaign, reduce } from './sim/game';
+import type { App } from './app';
+import { type Action, type GameState, newCampaign, reduce } from './sim/game';
 import { loadPocha } from './stage/pocha';
 import { createStage } from './stage/stage';
-import { createHud } from './ui/hud';
+import { createStore, KEYS, probe } from './store';
+import { createHud } from './ui/screens';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage');
 const hudRoot = document.querySelector<HTMLElement>('#hud');
@@ -15,29 +17,95 @@ const pocha = await loadPocha().catch((error: unknown) => {
 });
 hudRoot.textContent = '';
 
-let state = newCampaign(Date.now());
-const hud = createHud(hudRoot, dispatch);
+const store = createStore(
+  probe(() => window.localStorage),
+  `${Date.now()}-${Math.random()}`,
+);
+store.claim();
+
+const titleScreen = (): App => {
+  const loaded = store.load();
+  return {
+    screen: 'title',
+    save: !loaded ? 'none' : loaded.kind === 'lost' ? 'lost' : 'ready',
+    endings: store.endings(),
+    saves: store.saves(),
+  };
+};
+
+let app = titleScreen();
+const hud = createHud(hudRoot, {
+  dispatch,
+  saves: store.saves,
+  onNew: () => play(newCampaign(Date.now())),
+  onContinue: resumeSaved,
+  onReclaim: () => {
+    store.claim();
+    resumeSaved();
+  },
+  onRecord: store.seeEnding,
+  onLeave: () => {
+    if (store.clear()) show(titleScreen());
+    else stepAside();
+  },
+});
 const stage = createStage(canvas, pocha, {
   onTime: (ms) => dispatch({ kind: 'tick', ms }),
   onDraw: hud.place,
-  coveredByLedger: hud.coveredByLedger,
+  coveredByPanel: hud.coveredByPanel,
 });
 
-function dispatch(action: Action) {
-  const next = reduce(state, action);
-  if (next === state) return;
-  state = next;
-  render();
+function show(next: App) {
+  app = next;
+  stage.render(app);
+  hud.render(app);
 }
 
-function render() {
-  stage.render(state);
-  hud.render(state);
+function stepAside() {
+  show({ screen: 'away' });
+}
+
+/** 밤 영업은 멈춘 화면으로 연다. */
+function play(opened: GameState) {
+  const state = reduce(opened, { kind: 'pause' });
+  if (store.save(state)) show({ screen: 'game', state });
+  else stepAside();
+}
+
+function resumeSaved() {
+  const loaded = store.load();
+  if (loaded && loaded.kind !== 'lost') play(loaded.state);
+  else show(titleScreen());
+}
+
+function dispatch(action: Action) {
+  if (app.screen !== 'game') return;
+  const state = reduce(app.state, action);
+  if (state === app.state) return;
+  const keep = action.kind !== 'tick' || state.phase !== app.state.phase;
+  if (keep && !store.save(state)) stepAside();
+  else show({ screen: 'game', state });
+}
+
+function checkOwner() {
+  if (app.screen !== 'away' && !store.owns()) stepAside();
+}
+
+/** 화면이 가려지면 밤을 멈추고 저장한다. */
+function putAway() {
+  dispatch({ kind: 'pause' });
+  if (app.screen === 'game' && !store.save(app.state)) stepAside();
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) dispatch({ kind: 'pause' });
+  if (document.hidden) putAway();
+  else checkOwner();
 });
+window.addEventListener('pagehide', putAway);
+window.addEventListener('pageshow', checkOwner);
 window.addEventListener('blur', () => dispatch({ kind: 'pause' }));
+window.addEventListener('storage', ({ key }) => {
+  if (key === null || key === KEYS.owner) checkOwner();
+});
 
-render();
+show(app);

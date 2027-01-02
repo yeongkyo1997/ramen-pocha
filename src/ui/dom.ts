@@ -41,6 +41,12 @@ export function tapButton(
   return node;
 }
 
+/** 화면 아래를 가로지르거나 오른쪽에 붙은 판이 3D 화면에서 가리는 크기. */
+export const coveredBy = ({ offsetWidth, offsetHeight }: HTMLElement) =>
+  offsetWidth < document.documentElement.clientWidth
+    ? { right: offsetWidth, bottom: 0 }
+    : { right: 0, bottom: offsetHeight };
+
 export const setText = (node: HTMLElement, text: string) => {
   if (node.textContent !== text) node.textContent = text;
 };
