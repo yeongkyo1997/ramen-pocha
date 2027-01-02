@@ -27,15 +27,12 @@ export const extraGuests = (repaid: number) =>
     0,
   );
 
-/** 포차에 늘어난 장식의 단계. 갚을 때마다 하나씩 오른다. */
 export type DecorTier = 0 | 1 | 2;
 
-/** 마지막 날의 몫은 장식을 늘리지 않는다. 그 결과는 엔딩에서 드러난다. */
 export const decorTier = (repaid: number) =>
   INSTALLMENTS.filter(({ day }) => day < LAST_DAY && dueBy(day) <= repaid)
     .length as DecorTier;
 
-/** 마지막 날에 밀린 몫을 따라잡아도 장식은 아침 그대로다. */
 export const earnedDecor = ({
   day,
   repaid,

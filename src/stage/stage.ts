@@ -223,8 +223,8 @@ export function createStage(
   }
 
   function advance(ms: number) {
-    // 카메라가 옮겨 가는 동안에는 장식을 켜지 않고 기다린다.
-    if (!legs.length) decor.advance(ms);
+    const cameraMoving = legs.length > 0;
+    if (!cameraMoving) decor.advance(ms);
     const step = ms / ZOOM_MS;
     zoom = THREE.MathUtils.clamp(zoomTo, zoom - step, zoom + step);
     const slide = ms / MOVE_MS;
@@ -347,7 +347,6 @@ export function createStage(
   window.addEventListener('resize', resize);
 
   return {
-    /** 새로 얻은 장식을 하나씩 켠다. 여러 번 불러도 한 번만 켠다. */
     lightDecor() {
       decor.cue();
       wake();
