@@ -461,8 +461,20 @@ body {
   color: #ff8a7a;
 }
 
-#hud .closing .coming {
+#hud .closing .forecast,
+#hud .panel .forecast {
+  font-size: 14px;
+  line-height: 1.4;
+  word-break: keep-all;
+  color: #ffd36b;
+}
+
+#hud .closing .forecast {
   min-height: 44px;
+  padding-right: 120px;
+}
+
+#hud .closing .coming {
   font-size: 22px;
 }
 

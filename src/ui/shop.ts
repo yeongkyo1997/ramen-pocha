@@ -3,6 +3,7 @@ import { guestsPerNight } from '../sim/reputation';
 import { SHOP, SHOP_IDS, type ShopId } from '../sim/rules';
 import { costOf, reserveOf, shortfallOf } from '../sim/shop';
 import { button, element, setText, won } from './dom';
+import { forecastText } from './forecast';
 import { debtText } from './ledger';
 import { SHOP_TEXT } from './names';
 
@@ -24,6 +25,7 @@ export function createShop(
   page: HTMLElement,
   dispatch: (action: Action) => void,
 ) {
+  const forecast = element('p', 'forecast', page);
   const coming = element('p', 'coming', page);
   const about = element('p', 'about', page);
   about.setAttribute('role', 'status');
@@ -55,6 +57,10 @@ export function createShop(
   function paint() {
     const state = current;
     const rest = state.money - costOf(state.picked);
+    setText(
+      forecast,
+      forecastText(state, state.day + 1, '내일은') ?? '내일은 평범한 날이에요.',
+    );
     setText(
       coming,
       `내일 손님 ${guestsPerNight({ ...state, day: state.day + 1 })}명`,

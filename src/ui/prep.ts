@@ -12,6 +12,7 @@ import {
 import { brothsOf, gearOf } from '../sim/shop';
 import { cutCount, sellable } from '../sim/stock';
 import { button, element, setText } from './dom';
+import { forecastText } from './forecast';
 import { brothFreshnessText, usesChashu } from './ledger';
 import { BROTH_NAME } from './names';
 
@@ -39,6 +40,7 @@ export function createPrepPanel(
   );
   const slotText = element('span', '', slots);
   const bowls = element('p', '', head);
+  const forecast = element('p', 'forecast', panel);
   const soup = element('p', 'soup', panel);
   const jobs = element('div', 'jobs', panel);
 
@@ -74,6 +76,9 @@ export function createPrepPanel(
       panel.classList.toggle('wide', usesChashu(state));
       const { stock, pots } = state;
       const owned = brothsOf(state.owned);
+      const today = forecastText(state, state.day, '오늘은');
+      forecast.hidden = !today;
+      setText(forecast, today ?? '');
       pips.forEach((pip, index) => {
         pip.classList.toggle('used', index >= state.slots);
       });

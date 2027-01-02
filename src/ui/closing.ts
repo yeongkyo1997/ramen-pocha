@@ -107,6 +107,7 @@ function createMoneyPage(parent: HTMLElement) {
   const tips = fold(page, '팁');
   const best = line(tips.detail, '최고 등급 팁', 'sub');
   const fast = line(tips.detail, '빠른 팁', 'sub');
+  const broth = line(tips.detail, '국물 팁', 'sub');
   const before = line(page, '영업 전에 있던 돈');
   const creditRow = element('p', 'line', page);
   element('span', '', creditRow, '외상 갚기');
@@ -156,6 +157,9 @@ function createMoneyPage(parent: HTMLElement) {
       setText(tips.sum, won(tipTotal(sales)));
       setText(best, won(sales.bestTips));
       setText(fast, won(sales.fastTips));
+      if (broth.parentElement)
+        broth.parentElement.hidden = sales.brothTips === 0;
+      setText(broth, won(sales.brothTips));
       const paid = payment?.paid ?? 0;
       const lacking = payment ? payment.due - payment.paid : 0;
       const creditPaid = creditPayment?.paid ?? 0;
