@@ -110,7 +110,14 @@ export const potBox = (broth: BrothId, rise: number): Box => {
 const POT_BASE = 0.934;
 const KETTLE_BASE = 0.935;
 const BUBBLES = 12;
-const PUFFS = 9;
+export type Steam = 'thin' | 'thick';
+
+const STEAMS: Readonly<
+  Record<Steam, { puffs: number; lift: number; grow: number; haze: number }>
+> = {
+  thin: { puffs: 9, lift: 0.28, grow: 0.045, haze: 0 },
+  thick: { puffs: 18, lift: 0.45, grow: 0.085, haze: 0.1 },
+};
 const PUFF_RISE_MS = 2_400;
 
 /** 끓은 칸이 많을수록 김과 거품이 늘고, 밤에는 흐른 시간에 따라 움직인다. */
@@ -127,7 +134,7 @@ export function createBoiling(broth: BrothId) {
     root.add(bubble);
     return bubble;
   });
-  const puffs = Array.from({ length: PUFFS }, () => {
+  const puffs = Array.from({ length: STEAMS.thick.puffs }, () => {
     const puff = new THREE.Mesh(
       ball,
       new THREE.MeshBasicMaterial({
@@ -143,7 +150,8 @@ export function createBoiling(broth: BrothId) {
 
   return {
     root,
-    show(level: number, ms: number, rise: number) {
+    show(level: number, ms: number, rise: number, steam: Steam) {
+      const { puffs: most, lift, grow, haze } = STEAMS[steam];
       root.position.y = SOUP_TOP[broth][1] + rise;
       root.visible = level > 0;
       const amount = level / SIMMER.length;
@@ -153,15 +161,15 @@ export function createBoiling(broth: BrothId) {
         bubble.scale.setScalar((0.012 + 0.014 * amount) * swell);
       });
       puffs.forEach((puff, i) => {
-        puff.visible = i < Math.ceil(PUFFS * amount);
+        puff.visible = i < Math.ceil(most * amount);
         const rise = (ms / PUFF_RISE_MS + i * 0.38) % 1;
         puff.position.set(
           Math.sin(i * 2.1 + rise * 3) * 0.06,
-          0.04 + rise * 0.28,
+          0.04 + rise * lift,
           Math.cos(i * 1.3) * 0.05,
         );
-        puff.scale.setScalar(0.03 + 0.045 * rise);
-        puff.material.opacity = (0.35 + 0.35 * amount) * (1 - rise);
+        puff.scale.setScalar(0.03 + grow * rise);
+        puff.material.opacity = (0.35 + haze + 0.35 * amount) * (1 - rise);
       });
     },
   };

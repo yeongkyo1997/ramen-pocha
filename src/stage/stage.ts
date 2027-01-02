@@ -20,6 +20,7 @@ import { createUpgrades } from './upgrades';
 import { WEATHERS, weatherOf } from './weather';
 
 type Light = StreetLook & {
+  readonly time: 'day' | 'night';
   readonly sky: number;
   readonly ambient: number;
   readonly sun: number;
@@ -30,6 +31,7 @@ type Scene = Phase | 'title';
 
 const lighting: Record<Scene, Light> = {
   title: {
+    time: 'night',
     sky: 0x12141f,
     ambient: 0.7,
     sun: 0.25,
@@ -38,6 +40,7 @@ const lighting: Record<Scene, Light> = {
     puddles: true,
   },
   prep: {
+    time: 'day',
     sky: 0xd98a5b,
     ambient: 2.2,
     sun: 2.4,
@@ -46,6 +49,7 @@ const lighting: Record<Scene, Light> = {
     puddles: false,
   },
   service: {
+    time: 'night',
     sky: 0x12141f,
     ambient: 0.7,
     sun: 0.25,
@@ -54,6 +58,7 @@ const lighting: Record<Scene, Light> = {
     puddles: true,
   },
   closing: {
+    time: 'night',
     sky: 0x0b0c14,
     ambient: 0.5,
     sun: 0.15,
@@ -62,6 +67,7 @@ const lighting: Record<Scene, Light> = {
     puddles: true,
   },
   ending: {
+    time: 'night',
     sky: 0x0b0c14,
     ambient: 0.5,
     sun: 0.15,
@@ -102,6 +108,10 @@ const OPENING: readonly Leg[] = [
 ];
 
 const MAX_STEP_MS = 250;
+const OVERCAST = 0.7;
+// 안개를 안 쓸 때도 scene.fog는 두어야 재질을 다시 컴파일하지 않는다.
+const NO_FOG = 1_000;
+const HAZE_M = { from: 0.8, to: 9 };
 
 export type ScreenPoint = { readonly x: number; readonly y: number };
 
@@ -153,6 +163,9 @@ export function createStage(
   const scene = new THREE.Scene();
   const background = new THREE.Color();
   scene.background = background;
+  const fog = new THREE.Fog(0, NO_FOG, NO_FOG + 1);
+  scene.fog = fog;
+  const clouds = new THREE.Color();
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 60);
 
@@ -174,6 +187,7 @@ export function createStage(
   );
 
   let shown: Scene | undefined;
+  let weather = WEATHERS.clear;
   let blend = 0;
   let legs: Leg[] = [];
   let from = 0;
@@ -225,6 +239,9 @@ export function createStage(
       THREE.MathUtils.smoothstep(zoom, 0, 1),
     );
     applyPose(camera, pose, openWidth / openHeight);
+    const hazy = weather.haze && blend < 0.5;
+    fog.near = hazy ? pose.distance + HAZE_M.from : NO_FOG;
+    fog.far = hazy ? pose.distance + HAZE_M.to : NO_FOG + 1;
     camera.setViewOffset(openWidth, openHeight, 0, 0, width, height);
     street.applyAfterView(camera);
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
@@ -314,13 +331,16 @@ export function createStage(
       const state = app.screen === 'game' ? app.state : undefined;
       const scene: Scene = state?.phase ?? 'title';
       const light = lighting[scene];
+      weather = WEATHERS[weatherOf(state)];
       background.set(light.sky);
+      if (weather.overcast)
+        background.lerp(clouds.set(weather.overcast[light.time]), OVERCAST);
+      fog.color.copy(background);
       ambient.intensity = light.ambient;
-      sun.intensity = light.sun;
+      sun.intensity = light.sun * weather.sun;
       pocha.setGlow(light.glow);
-      street.show(light);
+      street.show(light, weather.ground);
       const night = state?.phase === 'service' ? state.night : undefined;
-      const weather = WEATHERS[weatherOf(state)];
       guests.show(state?.day ?? 0, night, weather.outfit);
       const gear = gearOf(state?.owned ?? []);
       cookware.show(night, gear);
@@ -331,7 +351,7 @@ export function createStage(
         gear,
       );
       for (const { broth, show } of boiling)
-        show(...boilingOf(state, broth), rise);
+        show(...boilingOf(state, broth), rise, weather.steam);
       running = state !== undefined && isRunning(state);
       if (!running) clock = undefined;
 
