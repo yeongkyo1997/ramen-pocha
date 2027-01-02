@@ -366,7 +366,12 @@ function settle(state: Service, night: Night): GameState {
   const seats = mapSeats(night.seats, (seat, index) =>
     seat?.kind === 'waiting' && !canStillFill(station, index) ? null : seat,
   );
-  const kept = { ...night, seats };
+  const { selected } = night.kitchen;
+  const left = selected !== null && night.seats[selected] && !seats[selected];
+  const kitchen = left
+    ? { ...night.kitchen, selected: mostUrgent(seats) }
+    : night.kitchen;
+  const kept = { ...night, seats, kitchen };
   return closeIfEmpty(state, servingsLeft(station) > 0 ? kept : soldOut(kept));
 }
 
