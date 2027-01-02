@@ -21,13 +21,17 @@ import { toppingsOf } from '../sim/menu';
 import {
   BROTH_GOOD_MS,
   BROTH_MAX_MS,
+  BROTHS,
+  type BrothId,
   NOODLE_GOOD_MS,
   TOPPINGS,
   type Topping,
   WATER_GOOD_MS,
 } from '../sim/rules';
+import { brothsOf } from '../sim/shop';
 import type { Placement, ScreenRect } from '../stage/stage';
 import { element, setText, tapButton } from './dom';
+import { BROTH_NAME } from './names';
 
 const SEATS: readonly SeatIndex[] = [0, 1, 2];
 const BASKET_NAME = ['왼쪽 건지개', '오른쪽 건지개'] as const;
@@ -58,8 +62,8 @@ const BROTH_WORD: Readonly<Record<Verdict, string>> = {
 };
 
 function wordFor(kitchen: Kitchen, { part, seat }: NonNullable<Said>) {
-  const { noodle, brothMs } = kitchen.bowls[seat];
-  if (part === 'broth') return BROTH_WORD[brothVerdict(brothMs)];
+  const { noodle, broth } = kitchen.bowls[seat];
+  if (part === 'broth') return broth ? BROTH_WORD[brothVerdict(broth.ms)] : '';
   if (!noodle) return '';
   const boiled = noodleVerdict(noodle);
   const water = waterVerdict(noodle);
@@ -69,11 +73,22 @@ function wordFor(kitchen: Kitchen, { part, seat }: NonNullable<Said>) {
     : `${NOODLE_WORD[boiled]} · ${WATER_WORD[water]}`;
 }
 
-function potStatusText({ pot, stock }: GameState, { reboil, elapsed }: Night) {
-  if (pot) return `육수 ${pot.servings}그릇`;
+const POT_NAME: Readonly<Record<BrothId, string>> = {
+  soy: '간장 솥',
+  pork: '돼지뼈 솥',
+};
+
+function potStatusText(
+  { pots, stock }: GameState,
+  { reboils, elapsed }: Night,
+  broth: BrothId,
+) {
+  const pot = pots[broth];
+  const reboil = reboils[broth];
+  if (pot) return `${pot.servings}그릇`;
   if (reboil)
     return `끓는 중 ${Math.ceil((reboil.readyAt - elapsed) / 1_000)}초`;
-  return stock.bone > 0 ? '빈 솥 · 눌러 끓이기' : '빈 솥 · 뼈 없음';
+  return stock.bone > 0 ? '눌러 끓이기' : '뼈 없음';
 }
 
 function holdButton(
@@ -172,15 +187,17 @@ export function createCooking(
     };
   });
 
-  const pot = holdButton(
-    layer,
-    '육수 솥',
-    { kind: 'pressPot' },
-    { kind: 'releasePot' },
-    dispatch,
-  );
-
-  const potStatus = element('p', 'pot-status', layer);
+  const pots = BROTHS.map((broth) => ({
+    broth,
+    node: holdButton(
+      layer,
+      POT_NAME[broth],
+      { kind: 'pressPot', broth },
+      { kind: 'releasePot' },
+      dispatch,
+    ),
+    status: element('p', 'pot-status', layer),
+  }));
 
   const tubs = TOPPINGS.map((topping) => {
     const add: Action = { kind: 'addTopping', topping };
@@ -247,7 +264,15 @@ export function createCooking(
         water(drainMs);
       });
 
-      setText(potStatus, potStatusText(state, state.night));
+      const owned = brothsOf(state.owned);
+      for (const { broth, node, status } of pots) {
+        node.hidden = !owned.includes(broth);
+        status.hidden = node.hidden;
+        setText(
+          status,
+          `${BROTH_NAME[broth].replace(' 육수', '')}\n${potStatusText(state, state.night, broth)}`,
+        );
+      }
 
       selected = kitchen.selected;
       bowls.forEach(({ node, broth }, index) => {
@@ -288,9 +313,12 @@ export function createCooking(
         gauges.style.translate = `${rect.x}px ${below}px`;
         gauges.style.width = `${rect.width}px`;
       });
-      put(pot, placement.pot);
-      const { x, y, width } = placement.pot;
-      potStatus.style.translate = `calc(${x + width / 2}px - 50%) calc(${y}px - 100%)`;
+      for (const { broth, node, status } of pots) {
+        const rect = placement.pots[broth];
+        put(node, rect);
+        const { x, y, width } = rect;
+        status.style.translate = `calc(${x + width / 2}px - 50%) calc(${y}px - 100%)`;
+      }
       for (const { topping, node } of tubs) put(node, placement.tubs[topping]);
     },
   };

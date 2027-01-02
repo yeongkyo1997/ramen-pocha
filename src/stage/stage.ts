@@ -1,9 +1,16 @@
 import * as THREE from 'three';
 import type { App } from '../app';
 import { type GameState, isRunning, type Phase } from '../sim/game';
-import { SIMMER, type Topping } from '../sim/rules';
+import { BROTHS, type BrothId, SIMMER, type Topping } from '../sim/rules';
+import { brothsOf } from '../sim/shop';
 import { applyPose, fitPose, mixPose, type View, views } from './camera';
-import { type Box, createBoiling, createCookware, HIT_BOXES } from './cookware';
+import {
+  type Box,
+  createBoiling,
+  createCookware,
+  createPorkPot,
+  HIT_BOXES,
+} from './cookware';
 import { createGuests } from './guests';
 import type { Pocha } from './pocha';
 
@@ -67,7 +74,7 @@ export type Placement = {
   readonly seats: readonly ScreenPoint[];
   readonly baskets: readonly ScreenRect[];
   readonly bowls: readonly ScreenRect[];
-  readonly pot: ScreenRect;
+  readonly pots: Readonly<Record<BrothId, ScreenRect>>;
   readonly tubs: Readonly<Record<Topping, ScreenRect>>;
 };
 
@@ -77,12 +84,20 @@ type Listeners = {
   coveredByPanel(): { readonly right: number; readonly bottom: number };
 };
 
-function boilingOf(state: GameState | undefined): [level: number, ms: number] {
-  if (state?.phase === 'prep')
-    return [state.pot?.lit ? state.pot.simmered : 0, 0];
+function boilingOf(
+  state: GameState | undefined,
+  broth: BrothId,
+): [level: number, ms: number] {
+  if (state?.phase === 'prep') {
+    const pot = state.pots[broth];
+    return [pot?.lit ? pot.simmered : 0, 0];
+  }
   if (state?.phase !== 'service') return [0, 0];
-  const { reboil, elapsed } = state.night;
-  return [reboil ? SIMMER.length : (state.pot?.simmered ?? 0), elapsed];
+  const { reboils, elapsed } = state.night;
+  return [
+    reboils[broth] ? SIMMER.length : (state.pots[broth]?.simmered ?? 0),
+    elapsed,
+  ];
 }
 
 export function createStage(
@@ -109,9 +124,10 @@ export function createStage(
   ground.rotation.x = -Math.PI / 2;
   const guests = createGuests();
   const cookware = createCookware(pocha.root);
-  const boiling = createBoiling();
+  const porkPot = createPorkPot(pocha.root);
+  const boiling = BROTHS.map((broth) => ({ broth, ...createBoiling(broth) }));
   scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
-  scene.add(boiling.root);
+  scene.add(porkPot.root, ...boiling.map(({ root }) => root));
 
   let shown: Scene | undefined;
   let blend = 0;
@@ -168,6 +184,7 @@ export function createStage(
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
+    porkPot.applyAfterView();
     cookware.applyAfterView();
     renderer.render(scene, camera);
 
@@ -195,7 +212,10 @@ export function createStage(
       seats: guests.headAnchors.map(onScreen),
       baskets: HIT_BOXES.baskets.map(around),
       bowls: HIT_BOXES.bowls.map(around),
-      pot: around(HIT_BOXES.pot),
+      pots: {
+        soy: around(HIT_BOXES.pots.soy),
+        pork: around(HIT_BOXES.pots.pork),
+      },
       tubs: {
         negi: around(HIT_BOXES.tubs.negi),
         egg: around(HIT_BOXES.tubs.egg),
@@ -251,7 +271,10 @@ export function createStage(
       const night = state?.phase === 'service' ? state.night : undefined;
       guests.show(night?.seats);
       cookware.show(night);
-      boiling.show(...boilingOf(state));
+      porkPot.show(
+        state !== undefined && brothsOf(state.owned).includes('pork'),
+      );
+      for (const { broth, show } of boiling) show(...boilingOf(state, broth));
       running = state !== undefined && isRunning(state);
       if (!running) clock = undefined;
 

@@ -16,7 +16,7 @@ import {
   SUPPLIERS,
   type SupplierId,
 } from '../sim/rules';
-import { ownedMenus } from '../sim/shop';
+import { brothsOf, ownedMenus } from '../sim/shop';
 import {
   bundlePrice,
   creditOrder,
@@ -27,7 +27,7 @@ import {
   suggestOrder,
 } from '../sim/stock';
 import { button, element, setText, won } from './dom';
-import { MENU_NAME, TOPPING_NAME } from './names';
+import { BROTH_NAME, MENU_NAME, TOPPING_NAME } from './names';
 
 const FRESHNESS_WORD: Readonly<Record<Freshness, string>> = {
   fresh: '싱싱함',
@@ -88,10 +88,14 @@ const ROWS: Readonly<Record<Ingredient, Row>> = {
     name: '뼈',
     unit: '솥분',
     have: (state) => {
-      const { stock, pot } = state;
+      const { stock, pots, owned } = state;
       const slots = state.phase === 'prep' ? state.slots : 0;
-      const broth = pot ? ` · ${brothFreshnessText(pot, slots)}` : '';
-      return `${stock.bone}솥분 · 육수 ${pot?.servings ?? 0}그릇${broth}`;
+      const soups = brothsOf(owned).map((broth) => {
+        const pot = pots[broth];
+        const freshness = pot ? ` · ${brothFreshnessText(pot, slots)}` : '';
+        return `\n${BROTH_NAME[broth]} ${pot?.servings ?? 0}그릇${freshness}`;
+      });
+      return `${stock.bone}솥분${soups.join('')}`;
     },
   },
 };
@@ -247,7 +251,7 @@ export function createLedger(
       state.day,
       state.money,
       state.stock,
-      state.pot,
+      state.pots,
       state.menus,
     ]);
     if (key !== filledFor) {
@@ -301,13 +305,13 @@ export function createNote(root: HTMLElement) {
     render(state: GameState, open: boolean) {
       note.hidden = !open;
       if (state.phase !== 'service') return;
-      const { stock, pot, night } = state;
+      const { stock, pots, owned, night } = state;
       setText(debt, debtText(state, { deposit: false }));
       setText(
         bowls,
         state.menus
           .map((menu) => {
-            const count = servingsLeft({ ...night, stock, pot }, menu);
+            const count = servingsLeft({ ...night, stock, pots }, menu);
             const each = toppingsOf([menu])
               .map(
                 (topping) =>
@@ -325,7 +329,9 @@ export function createNote(root: HTMLElement) {
           ...toppingsOf(state.menus).map(
             (topping) => `${TOPPING_NAME[topping]} ${stock[CUT[topping]]}`,
           ),
-          `육수 ${pot?.servings ?? 0}`,
+          ...brothsOf(owned).map(
+            (broth) => `${BROTH_NAME[broth]} ${pots[broth]?.servings ?? 0}`,
+          ),
         ].join(' · '),
       );
     },

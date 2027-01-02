@@ -18,7 +18,7 @@ import {
 } from '../sim/rules';
 import { button, coveredBy, element, setText, won } from './dom';
 import type { Session } from './hud';
-import { MENU_NAME } from './names';
+import { BROTH_NAME, MENU_NAME } from './names';
 import { createShop } from './shop';
 
 type Closing = Extract<GameState, { phase: 'closing' }>;
@@ -38,18 +38,22 @@ const OUTCOME_WORD: Readonly<Record<Outcome, string>> = {
   left: '화나서 떠남',
 };
 
-const DISCARDED_TEXT: Readonly<Record<Perishable, (amount: number) => string>> =
-  {
-    noodle: (amount) => `면 ${amount}그릇분`,
-    cutNegi: (amount) => `손질한 파 ${amount}개`,
-    cutEgg: (amount) => `손질한 달걀 ${amount}개`,
-    cutChashu: (amount) => `손질한 차슈 ${amount}개`,
-    broth: (amount) => `육수 ${amount}그릇`,
-  };
+const DISCARDED_TEXT: Readonly<
+  Record<Exclude<Perishable, 'broth'>, (amount: number) => string>
+> = {
+  noodle: (amount) => `면 ${amount}그릇분`,
+  cutNegi: (amount) => `손질한 파 ${amount}개`,
+  cutEgg: (amount) => `손질한 달걀 ${amount}개`,
+  cutChashu: (amount) => `손질한 차슈 ${amount}개`,
+};
 
 const discardedText = (discarded: readonly Discarded[]) =>
   `시들어서 버렸어요: ${discarded
-    .map(({ item, amount }) => DISCARDED_TEXT[item](amount))
+    .map((entry) =>
+      entry.item === 'broth'
+        ? `${BROTH_NAME[entry.broth]} ${entry.amount}그릇`
+        : DISCARDED_TEXT[entry.item](entry.amount),
+    )
     .join(', ')}`;
 
 const POINTS_PER_ARROW = 4;
