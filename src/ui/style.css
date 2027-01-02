@@ -367,6 +367,14 @@ body {
   color: #ffd36b;
 }
 
+#hud .money .line {
+  padding: 2px 0;
+}
+
+#hud .money .closing-note {
+  margin-top: 4px;
+}
+
 .money > * {
   animation: come 0.25s both;
 }
@@ -478,10 +486,6 @@ body {
 
   #hud .closing .money .line {
     padding: 1px 0;
-  }
-
-  #hud .closing .money .closing-note {
-    margin-top: 4px;
   }
 }
 
@@ -737,6 +741,25 @@ body {
 
 #hud .sheet-foot button {
   min-width: 120px;
+}
+
+.credit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.credit[hidden] {
+  display: none;
+}
+
+#hud .credit button {
+  flex-shrink: 0;
+}
+
+#hud .credit p {
+  white-space: pre-line;
+  word-break: keep-all;
 }
 
 @media (orientation: landscape) {

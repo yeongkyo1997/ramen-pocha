@@ -16,6 +16,7 @@ import {
 } from '../sim/rules';
 import {
   bundlePrice,
+  creditOrder,
   INGREDIENTS,
   NO_ORDER,
   type Order,
@@ -51,31 +52,31 @@ const stockText = (
 
 type Row = {
   readonly name: string;
-  readonly bundle: string;
+  readonly unit: string;
   readonly have: (state: GameState) => string;
 };
 
 const ROWS: Readonly<Record<Ingredient, Row>> = {
   noodle: {
     name: '면',
-    bundle: `${BUNDLES.noodle.amount}그릇분`,
+    unit: '그릇분',
     have: (state) => `${state.stock.noodle}그릇분${stockText(state, 'noodle')}`,
   },
   negi: {
     name: '파',
-    bundle: `${BUNDLES.negi.amount}개`,
+    unit: '개',
     have: (state) =>
       `생 ${state.stock.negi} · 손질 ${state.stock.cutNegi}${stockText(state, 'cutNegi')}`,
   },
   egg: {
     name: '달걀',
-    bundle: `${BUNDLES.egg.amount}개`,
+    unit: '개',
     have: (state) =>
       `생 ${state.stock.egg} · 손질 ${state.stock.cutEgg}${stockText(state, 'cutEgg')}`,
   },
   bone: {
     name: '뼈',
-    bundle: `${BUNDLES.bone.amount}솥분`,
+    unit: '솥분',
     have: (state) => {
       const { stock, pot } = state;
       const slots = state.phase === 'prep' ? state.slots : 0;
@@ -93,18 +94,29 @@ const SUPPLIER_NAME: Readonly<Record<SupplierId, string>> = {
 const slotText = (from: SupplierId) =>
   SUPPLIERS[from].slots ? ` · ${SUPPLIERS[from].slots}칸` : '';
 
+const creditText = (order: Order) =>
+  `외상으로 받는 것: ${INGREDIENTS.filter((item) => order[item])
+    .map(
+      (item) =>
+        `${ROWS[item].name} ${order[item] * BUNDLES[item].amount}${ROWS[item].unit}`,
+    )
+    .join(
+      ', ',
+    )}\n외상 ${won(orderCost(order, 'wholesale'))}은 오늘 정산에서 가장 먼저 갚아요`;
+
 export function debtText(
-  { day, money, repaid, phase }: GameState,
+  { day, money, repaid, credit, phase }: GameState,
   { deposit = true } = {},
 ) {
   const settled = phase === 'closing';
   const lines = [`남은 빚 ${won(owed(repaid))}`];
+  if (credit > 0) lines.push(`남은 외상 ${won(credit)}`);
   const payday = nextPayday(day, settled);
   if (payday !== undefined) {
     const due = dueOn(payday, repaid);
     lines.push(
-      money < due
-        ? `${payday}일째까지 ${won(due - money)} 모자라요`
+      money < due + credit
+        ? `${payday}일째까지 ${won(due + credit - money)} 모자라요`
         : `${payday}일째에 갚을 ${won(due)}을 모았어요`,
     );
   }
@@ -125,6 +137,9 @@ export function createLedger(
   const title = element('p', '', head);
   button('닫기', close, head, 'ghost');
   const debt = element('p', 'debt', sheet);
+  const creditBox = element('div', 'credit', sheet);
+  button('외상 받기', () => dispatch({ kind: 'takeCredit' }), creditBox);
+  const creditNote = element('p', '', creditBox);
   const tabs = element('div', 'suppliers', sheet);
   const market = element('p', 'supplier-note', sheet);
   const rows = element('div', 'rows', sheet);
@@ -183,9 +198,9 @@ export function createLedger(
   function paint() {
     const cost = orderCost(draft, from);
     for (const { item, label, less, count, more } of lines) {
-      const { name, bundle } = ROWS[item];
+      const { name, unit } = ROWS[item];
       const price = bundlePrice(item, from);
-      setText(label, `${name} ${bundle} ${won(price)}`);
+      setText(label, `${name} ${BUNDLES[item].amount}${unit} ${won(price)}`);
       setText(count, String(draft[item]));
       less.disabled = draft[item] === 0;
       more.disabled = cost + price > money;
@@ -232,6 +247,9 @@ export function createLedger(
     for (const { item, have } of lines)
       setText(have, `있는 것: ${ROWS[item].have(state)}`);
     paint();
+    const credit = state.phase === 'prep' ? creditOrder(state) : null;
+    creditBox.hidden = !credit;
+    if (credit) setText(creditNote, creditText(credit));
   }
 
   return { render };
