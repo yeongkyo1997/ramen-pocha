@@ -11,6 +11,7 @@ import {
   brothIncludingPour,
   brothVerdict,
   cookedMs,
+  hungNoodle,
   type Kitchen,
   noodleVerdict,
   type Said,
@@ -178,20 +179,46 @@ function put(node: HTMLElement, rect: ScreenRect) {
 }
 
 /**
- * 나란한 영역이 겹치지 않게 `left`부터 오른쪽으로 밀고, `bottom` 아래로 내려가지 않게 올린다.
- * 카메라가 도는 동안에는 이웃이 반대쪽에 보이므로, 그때의 `left`와 `bottom`은 따르지 않는다.
+ * 한 줄에 놓인 영역을 겹치지 않게 벌리되 옮기는 거리를 가장 작게 하고, `bottom` 아래로 내려가지 않게 올린다.
+ * 돌려주는 순서는 받은 순서다.
  */
-function apart(rects: readonly ScreenRect[], left: number, bottom: number) {
-  let edge = Number.NEGATIVE_INFINITY;
-  return rects.map((rect, index) => {
-    const box = grown(rect);
-    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    if (index === 0 && left < middle.x) edge = left;
-    const x = Math.max(box.x, edge);
-    edge = x + box.width;
-    const y = middle.y < bottom ? Math.min(box.y, bottom - box.height) : box.y;
-    return { ...box, x, y };
-  });
+function apart(rects: readonly ScreenRect[], bottom: number) {
+  const boxes = rects.map(grown);
+  const order = boxes
+    .map((_, index) => index)
+    .sort((a, b) => (boxes[a]?.x ?? 0) - (boxes[b]?.x ?? 0));
+  let width = 0;
+  const groups: { sum: number; indexes: number[]; offsets: number[] }[] = [];
+  for (const index of order) {
+    const box = boxes[index] as ScreenRect;
+    let group = { sum: box.x - width, indexes: [index], offsets: [width] };
+    width += box.width;
+    let last = groups.at(-1);
+    while (
+      last &&
+      last.sum / last.indexes.length > group.sum / group.indexes.length
+    ) {
+      groups.pop();
+      group = {
+        sum: last.sum + group.sum,
+        indexes: [...last.indexes, ...group.indexes],
+        offsets: [...last.offsets, ...group.offsets],
+      };
+      last = groups.at(-1);
+    }
+    groups.push(group);
+  }
+  for (const { sum, indexes, offsets } of groups)
+    for (const [at, index] of indexes.entries()) {
+      const box = boxes[index] as ScreenRect;
+      const middle = box.y + box.height / 2;
+      boxes[index] = {
+        ...box,
+        x: sum / indexes.length + (offsets[at] ?? 0),
+        y: middle < bottom ? Math.min(box.y, bottom - box.height) : box.y,
+      };
+    }
+  return boxes;
 }
 
 export function createCooking(
@@ -228,6 +255,14 @@ export function createCooking(
     ),
     status: element('p', 'pot-status', layer),
   }));
+
+  const takeNoodle: Action = { kind: 'pressRack' };
+  const rack = {
+    node: tapButton('', () => dispatch(takeNoodle), layer, 'hit'),
+    gauges: element('div', 'gauges above', layer),
+  };
+  rack.node.setAttribute('aria-label', '면 받침대');
+  const hung = gauge(rack.gauges, '면', NOODLE_SCALE_MS, NOODLE_GOOD_MS);
 
   const tubs = TOPPINGS.map((topping) => {
     const add: Action = { kind: 'addTopping', topping };
@@ -278,7 +313,10 @@ export function createCooking(
       const { kitchen, elapsed } = state.night;
       const { hold } = kitchen;
 
-      baskets.forEach(({ boil, water }, index) => {
+      const gear = gearOf(state.owned);
+      baskets.forEach(({ node, gauges, boil, water }, index) => {
+        node.hidden = index >= gear.baskets;
+        gauges.hidden = node.hidden;
         const basket = kitchen.baskets[index as BasketIndex];
         const draining =
           hold?.kind === 'drain' && hold.basket === index ? hold : undefined;
@@ -293,6 +331,11 @@ export function createCooking(
         );
         water(drainMs);
       });
+
+      rack.node.hidden = !gear.noodleStand;
+      rack.gauges.hidden = rack.node.hidden;
+      rack.node.disabled = reduce(state, takeNoodle) === state;
+      hung(kitchen.rack ? cookedMs(hungNoodle(kitchen.rack, elapsed)) : 0);
 
       const owned = brothsOf(state.owned);
       for (const { broth, node, status } of pots) {
@@ -328,13 +371,33 @@ export function createCooking(
       word.hidden = !word.textContent;
     },
     place(placement: Placement) {
-      baskets.forEach(({ node, gauges }, index) => {
-        const rect = placement.baskets[index];
-        if (!rect) return;
-        put(node, rect);
-        gauges.style.translate = `${rect.x}px ${rect.y}px`;
+      const row = [
+        ...baskets.map(({ node, gauges }, index) => ({
+          node,
+          gauges,
+          rect: placement.baskets[index] as ScreenRect,
+        })),
+        ...tubs.map(({ topping, node }) => ({
+          node,
+          gauges: null,
+          rect: placement.tubs[topping],
+        })),
+      ].filter(({ node }) => !node.hidden);
+      const spread = apart(
+        row.map(({ rect }) => rect),
+        Math.min(...placement.bowls.map(grown).map(({ y }) => y)),
+      );
+      for (const [index, { node, gauges, rect }] of row.entries()) {
+        const box = spread[index] as ScreenRect;
+        put(node, box);
+        if (!gauges) continue;
+        const moved = box.x - grown(rect).x;
+        gauges.style.translate = `${rect.x + moved}px ${rect.y}px`;
         gauges.style.width = `${rect.width}px`;
-      });
+      }
+      put(rack.node, placement.rack);
+      rack.gauges.style.translate = `${placement.rack.x}px ${placement.rack.y}px`;
+      rack.gauges.style.width = `${placement.rack.width}px`;
       bowls.forEach(({ node, gauges }, index) => {
         const rect = placement.bowls[index];
         if (!rect) return;
@@ -348,21 +411,6 @@ export function createCooking(
         put(node, rect);
         const { x, y, width } = rect;
         status.style.translate = `calc(${x + width / 2}px - 50%) calc(${y}px - 100%)`;
-      }
-      const shown = tubs
-        .filter(({ node }) => !node.hidden)
-        .map(({ topping, node }) => ({ node, rect: placement.tubs[topping] }))
-        .sort((a, b) => a.rect.x - b.rect.x);
-      const spread = apart(
-        shown.map(({ rect }) => rect),
-        Math.max(
-          ...placement.baskets.map(grown).map(({ x, width }) => x + width),
-        ),
-        Math.min(...placement.bowls.map(grown).map(({ y }) => y)),
-      );
-      for (const [index, { node }] of shown.entries()) {
-        const rect = spread[index];
-        if (rect) put(node, rect);
       }
     },
   };

@@ -9,6 +9,7 @@ import {
   type Topping,
 } from '../sim/rules';
 import type { Gear } from '../sim/shop';
+import { RACK_SPOT, THIRD_BASKET_X } from './upgrades';
 
 type Point = readonly [x: number, y: number, z: number];
 export type Box = readonly [min: Point, max: Point];
@@ -46,7 +47,11 @@ const basketBox = (x: number): Box => [
 ];
 
 export const HIT_BOXES = {
-  baskets: [basketBox(0.639), basketBox(0.324)],
+  baskets: [basketBox(0.639), basketBox(0.324), basketBox(THIRD_BASKET_X)],
+  rack: [
+    [RACK_SPOT[0] - 0.11, RACK_SPOT[1], RACK_SPOT[2] - 0.065],
+    [RACK_SPOT[0] + 0.11, RACK_SPOT[1] + 0.21, RACK_SPOT[2] + 0.065],
+  ] satisfies Box,
   tubs: {
     negi: [
       [-0.022, 0.766, -0.31],
@@ -290,7 +295,10 @@ export function createBurners(pocha: THREE.Object3D) {
   };
 }
 
-export function createCookware(pocha: THREE.Object3D) {
+export function createCookware(
+  pocha: THREE.Object3D,
+  third: { basket: THREE.Object3D; noodles: THREE.Object3D },
+) {
   const root = new THREE.Group();
   const china = new THREE.MeshStandardMaterial({
     color: 0xf5efe0,
@@ -407,15 +415,19 @@ export function createCookware(pocha: THREE.Object3D) {
   );
   root.add(ring);
 
+  const resting = (node: THREE.Object3D) => ({ node, rest: node.position.y });
   const part = (name: string) => {
     const node = pocha.getObjectByName(name);
     if (!node) throw new Error(`모델에 ${name} 노드가 없습니다.`);
-    return { node, rest: node.position.y };
+    return resting(node);
   };
-  const baskets = SCREEN_LEFT_TO_RIGHT.map((side) => ({
-    basket: part(`basket_${side}`),
-    noodles: part(`noodles_${side}`),
-  }));
+  const baskets = [
+    ...SCREEN_LEFT_TO_RIGHT.map((side) => ({
+      basket: part(`basket_${side}`),
+      noodles: part(`noodles_${side}`),
+    })),
+    { basket: resting(third.basket), noodles: resting(third.noodles) },
+  ];
 
   let night: Night | undefined;
   let bowlY: readonly number[] = BOWL_Y;

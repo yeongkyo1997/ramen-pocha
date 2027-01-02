@@ -29,8 +29,12 @@ const POTS: Box = [
   [-0.04, 1.07, 0.38],
 ];
 const BASKETS: Box = [
-  [0.2, 0.75, -0.29],
+  [-0.67, 0.75, -0.29],
   [0.76, 1.02, -0.12],
+];
+const RACK: Box = [
+  [0.02, 0.92, 0.15],
+  [0.24, 1.14, 0.29],
 ];
 const TUBS: Box = [
   [-0.36, 0.76, -0.33],
@@ -54,7 +58,15 @@ const KITCHEN_HIDDEN: readonly string[] = [
 
 export const views: Record<View, ViewSpec> = {
   kitchen: {
-    frame: [SEAT_TOPS, SEATED_GUESTS, POTS, BASKETS, TUBS, BOARD_AND_BOWLS],
+    frame: [
+      SEAT_TOPS,
+      SEATED_GUESTS,
+      POTS,
+      BASKETS,
+      RACK,
+      TUBS,
+      BOARD_AND_BOWLS,
+    ],
     yaw: -180,
     tall: { pitch: 50, fov: 40 },
     wide: { pitch: 33, fov: 50 },
