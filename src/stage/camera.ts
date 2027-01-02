@@ -4,7 +4,12 @@ export type View = 'kitchen' | 'front' | 'board';
 
 type Point = readonly [x: number, y: number, z: number];
 type Box = readonly [min: Point, max: Point];
-type Angle = { readonly pitch: number; readonly fov: number };
+type Angle = {
+  readonly pitch: number;
+  readonly fov: number;
+  /** 남는 높이 가운데 담을 곳 위에 두는 몫. 없으면 반이다. */
+  readonly sky?: number;
+};
 
 type ViewSpec = {
   readonly frame: readonly Box[];
@@ -87,7 +92,7 @@ export const views: Record<View, ViewSpec> = {
       ],
     ],
     yaw: -29,
-    tall: { pitch: 13, fov: 35 },
+    tall: { pitch: 13, fov: 35, sky: 0.8 },
     wide: { pitch: 13, fov: 35 },
     hidden: [],
   },
@@ -112,7 +117,7 @@ const backward = (yaw: number, pitch: number) => {
 
 export function fitPose(view: View, width: number, height: number): Pose {
   const { frame, yaw, tall, wide } = views[view];
-  const { pitch, fov } = height > width ? tall : wide;
+  const { pitch, fov, sky = 0.5 } = height > width ? tall : wide;
   const back = backward(yaw, pitch);
   const forward = back.clone().negate();
   const right = forward
@@ -138,7 +143,8 @@ export function fitPose(view: View, width: number, height: number): Pose {
     const most = Math.min(...points.map((p) => p[axis] - low * p.z));
     return {
       depth: (most - least) / (high - low),
-      at: (depth: number) => (least + most + (high + low) * depth) / 2,
+      at: (depth: number, share = 0.5) =>
+        MathUtils.lerp(least + high * depth, most + low * depth, share),
     };
   };
   const side = half * (width / height) * (1 - (2 * PADDING.side) / width);
@@ -152,7 +158,7 @@ export function fitPose(view: View, width: number, height: number): Pose {
   const position = right
     .clone()
     .multiplyScalar(x.at(depth))
-    .addScaledVector(up, y.at(depth))
+    .addScaledVector(up, y.at(depth, sky))
     .addScaledVector(forward, depth);
 
   const center = new Box3()
