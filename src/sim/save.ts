@@ -32,7 +32,6 @@ import {
   words,
 } from './schema';
 
-/** 저장한 모양이 바뀌면 올린다. 다른 버전의 저장은 그날 아침만 읽는다. */
 export const SAVE_VERSION = 1;
 
 const stockShape = {
@@ -268,7 +267,6 @@ const now: Schema<Now> = tagged('phase', {
   ending: object({ ...progressShape, phase: words({ ending: true }) }),
 });
 
-/** `exact`는 나간 순간 그대로, `morning`은 그날 아침, `lost`는 읽을 것이 없다. */
 export type Loaded =
   | { readonly kind: 'exact' | 'morning'; readonly state: GameState }
   | { readonly kind: 'lost' };

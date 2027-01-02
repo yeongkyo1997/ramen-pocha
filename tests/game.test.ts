@@ -57,10 +57,10 @@ import {
   serveAll,
   slice,
   startCut,
-  stocked,
   tapEgg,
   tick,
   waiting,
+  withPreppedStock,
 } from './helpers';
 
 test('30,000원으로 시작하고 라멘 값은 손님이 먹고 나갈 때 받는다', () => {
@@ -1458,10 +1458,10 @@ test('정산은 번 돈 장부터 보고 장을 넘길 수 있다', () => {
 
 /** 손님을 받지 않고 그날을 마감한다. */
 const idleDay = (state: GameState) =>
-  run(stocked(state), { kind: 'openShop' }, { kind: 'stopSeating' });
+  run(withPreppedStock(state), { kind: 'openShop' }, { kind: 'stopSeating' });
 
 const busyDay = (state: GameState) =>
-  serveAll(run(stocked(state), { kind: 'openShop' })).state;
+  serveAll(run(withPreppedStock(state), { kind: 'openShop' })).state;
 
 /** `day`의 마감까지 간다. */
 const playTo = (
@@ -1541,7 +1541,7 @@ test('갚는 날에만 갚고, 모자란 금액은 벌금 없이 다음 갚는 �
 test('4, 8일째 몫을 갚으면 손님이 한 명씩 늘고 늦게 따라잡아도 얻는다', () => {
   const guestsWith = (repaid: number, day = 9) =>
     night(
-      run(stocked({ ...morning(day, 0, repaid), reputation: 0 }), {
+      run(withPreppedStock({ ...morning(day, 0, repaid), reputation: 0 }), {
         kind: 'openShop',
       }),
     ).arrivals.length;
@@ -1559,7 +1559,7 @@ test('4, 8일째 몫을 갚으면 손님이 한 명씩 늘고 늦게 따라잡�
   const late = playTo(8, idleDay, morning(5, 400_000));
   expect(late.repaid).toBe(400_000);
   expect(
-    night(run(stocked(nextDay(late)), { kind: 'openShop' })).arrivals,
+    night(run(withPreppedStock(nextDay(late)), { kind: 'openShop' })).arrivals,
   ).toHaveLength(10);
 });
 
@@ -1766,7 +1766,7 @@ test('외상은 가진 재료와 육수를 빼고 모자란 묶음만 받는다'
   const held: GameState = {
     ...start,
     stock: { ...start.stock, noodle: 5, cutNegi: 6, egg: 2, cutEgg: 3 },
-    pot: stocked(start).pot,
+    pot: withPreppedStock(start).pot,
   };
   expect(run(held, CREDIT)).toMatchObject({
     credit: 9_000,

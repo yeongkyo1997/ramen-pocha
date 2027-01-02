@@ -8,7 +8,6 @@ type Confirm = {
   onAccept(): void;
 };
 
-/** 한 번 더 묻는 창. 물을 말이 있는 동안 보인다. */
 export function createConfirm(
   root: HTMLElement,
   { name, back, accept, onBack, onAccept }: Confirm,

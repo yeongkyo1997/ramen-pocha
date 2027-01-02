@@ -52,7 +52,6 @@ export function object<T extends object>(shape: Shape<T>): Schema<T> {
   );
 }
 
-/** 문자열 갈래. 표에 모든 갈래를 적어야 타입이 맞는다. */
 export const words = <T extends string>(table: Readonly<Record<T, true>>) =>
   schema<T>(
     (value) => typeof value === 'string' && Object.hasOwn(table, value),
@@ -63,7 +62,6 @@ export const numbers = <T extends number>(table: Readonly<Record<T, true>>) =>
     (value) => typeof value === 'number' && Object.hasOwn(table, value),
   );
 
-/** `key` 값으로 갈리는 유니온. 갈래마다 스키마를 하나씩 적는다. */
 export function tagged<T, K extends keyof T & string>(
   key: K,
   variants: {

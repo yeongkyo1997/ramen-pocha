@@ -37,7 +37,7 @@ let app = titleScreen();
 const hud = createHud(hudRoot, {
   dispatch,
   saves: store.saves,
-  onNew: () => play(newCampaign(Date.now())),
+  onNew: () => openPaused(newCampaign(Date.now())),
   onContinue: resumeSaved,
   onReclaim: () => {
     store.claim();
@@ -62,11 +62,10 @@ function show(next: App) {
 }
 
 function stepAside() {
-  show({ screen: 'away' });
+  show({ screen: 'takenOver' });
 }
 
-/** 밤 영업은 멈춘 화면으로 연다. */
-function play(opened: GameState) {
+function openPaused(opened: GameState) {
   const state = reduce(opened, { kind: 'pause' });
   if (store.save(state)) show({ screen: 'game', state });
   else stepAside();
@@ -74,7 +73,7 @@ function play(opened: GameState) {
 
 function resumeSaved() {
   const loaded = store.load();
-  if (loaded && loaded.kind !== 'lost') play(loaded.state);
+  if (loaded && loaded.kind !== 'lost') openPaused(loaded.state);
   else show(titleScreen());
 }
 
@@ -88,20 +87,19 @@ function dispatch(action: Action) {
 }
 
 function checkOwner() {
-  if (app.screen !== 'away' && !store.owns()) stepAside();
+  if (app.screen !== 'takenOver' && !store.owns()) stepAside();
 }
 
-/** 화면이 가려지면 밤을 멈추고 저장한다. */
-function putAway() {
+function pauseAndSave() {
   dispatch({ kind: 'pause' });
   if (app.screen === 'game' && !store.save(app.state)) stepAside();
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) putAway();
+  if (document.hidden) pauseAndSave();
   else checkOwner();
 });
-window.addEventListener('pagehide', putAway);
+window.addEventListener('pagehide', pauseAndSave);
 window.addEventListener('pageshow', checkOwner);
 window.addEventListener('blur', () => dispatch({ kind: 'pause' }));
 window.addEventListener('storage', ({ key }) => {

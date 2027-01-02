@@ -188,8 +188,7 @@ export const firstGuest = () => {
   return state;
 };
 
-/** 손질 재료와 육수를 넉넉히 둔 아침. 돈과 빚만 시험하려고 손질은 건너뛴다. */
-export const stocked = (state: GameState): GameState => ({
+export const withPreppedStock = (state: GameState): GameState => ({
   ...state,
   quality: newCampaign(SEED).quality,
   stock: {

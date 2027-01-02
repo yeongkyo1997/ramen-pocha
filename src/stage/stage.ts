@@ -14,7 +14,6 @@ type Light = {
   readonly glow: number;
 };
 
-/** 게임의 단계이거나 시작 화면 */
 type Scene = Phase | 'title';
 
 const lighting: Record<Scene, Light> = {
@@ -35,8 +34,7 @@ const sceneView: Record<Scene, Street> = {
   ending: 'front',
 };
 
-/** 화면 아래나 오른쪽을 판이 가려서, 남은 자리에 포차를 맞추는 곳 */
-const HAS_PANEL: Record<Scene, boolean> = {
+const FIT_BESIDE_PANEL: Record<Scene, boolean> = {
   title: true,
   prep: false,
   service: false,
@@ -257,7 +255,7 @@ export function createStage(
       if (!running) clock = undefined;
 
       const to = BLEND[sceneView[scene]];
-      roomTo = HAS_PANEL[scene] ? 1 : 0;
+      roomTo = FIT_BESIDE_PANEL[scene] ? 1 : 0;
       if (shown === undefined) {
         blend = to;
         room = roomTo;
