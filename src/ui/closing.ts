@@ -250,8 +250,7 @@ export function createClosing(
         `내일 손님 ${guestsPerNight(state.day + 1, state.reputation)}명`,
       );
     },
-    /** 장부가 화면 오른쪽이나 아래에서 가리는 너비와 높이 */
-    covered() {
+    coveredByLedger() {
       const { offsetWidth: width, offsetHeight: height } = sheet;
       return width < root.clientWidth
         ? { right: width, bottom: 0 }

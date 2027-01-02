@@ -4,7 +4,7 @@ import {
   GUESTS,
   type GuestType,
   REPUTATION,
-  STAGES,
+  REPUTATION_STAGES,
 } from './rules';
 
 export type Outcome = Grade | 'left';
@@ -48,10 +48,13 @@ export function reputationAfter(before: number, reviews: Reviews) {
 }
 
 export const stageOf = (reputation: number) =>
-  Math.min(Math.floor(reputation / REPUTATION.stage), STAGES.length - 1);
+  Math.min(
+    Math.floor(reputation / REPUTATION.stage),
+    REPUTATION_STAGES.length - 1,
+  );
 
 const nightOf = (reputation: number) => {
-  const stage = STAGES[stageOf(reputation)];
+  const stage = REPUTATION_STAGES[stageOf(reputation)];
   if (!stage) throw new Error(`평판 범위 밖: ${reputation}`);
   return stage;
 };

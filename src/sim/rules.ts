@@ -136,8 +136,7 @@ export const REPUTATION = {
   points: { best: 2, good: 1, poor: -2, left: -4 },
 } as const;
 export const FIRST_NIGHT_GUESTS = 6;
-/** 평판 단계 0부터 4까지 */
-export const STAGES: readonly {
+export const REPUTATION_STAGES: readonly {
   readonly guests: number;
   readonly gourmetShare: number;
 }[] = [

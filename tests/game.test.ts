@@ -1407,8 +1407,7 @@ const withReputation = (state: GameState, reputation: number) => ({
   reputation,
 });
 
-/** 손님 한 명을 받거나 보내고 마감했을 때의 평판 */
-const afterOne = (
+const closedAfterOneGuest = (
   type: GuestType,
   toppings: readonly Action[] | null,
   brothMs = 1_600,
@@ -1441,7 +1440,7 @@ test('최고 +2, 좋음 +1, 아쉬움 -2, 화나서 떠남 -4이고 미식가는
       ['hurry', 1],
       ['gourmet', 2],
     ] as const) {
-      const done = afterOne(type, toppings, brothMs);
+      const done = closedAfterOneGuest(type, toppings, brothMs);
       expect(done.reputation).toBe(60 + points * times);
       expect(done.reputationBefore).toBe(60);
       expect(done.reviews[outcome]).toEqual({
@@ -1451,8 +1450,7 @@ test('최고 +2, 좋음 +1, 아쉬움 -2, 화나서 떠남 -4이고 미식가는
     }
 });
 
-/** 미식가가 차례로 온 밤을 모두 대접하거나 모두 그냥 보낸다 */
-const gourmetNight = (reputation: number, cook: boolean) => {
+const gourmetNight = (reputation: number, how: 'serveAll' | 'ignoreAll') => {
   const start = open();
   const state: GameState = {
     ...start,
@@ -1466,21 +1464,23 @@ const gourmetNight = (reputation: number, cook: boolean) => {
       })),
     },
   };
-  return closed(cook ? serveAll(state).state : run(state, tick(250_000)));
+  return closed(
+    how === 'serveAll' ? serveAll(state).state : run(state, tick(250_000)),
+  );
 };
 
 test('평판은 하루에 30점까지만 오르내린다', () => {
-  const down = gourmetNight(90, false);
+  const down = gourmetNight(90, 'ignoreAll');
   expect(down.reviews.left).toEqual({ people: 9, points: -72 });
   expect(down.reputation).toBe(60);
-  const up = gourmetNight(60, true);
+  const up = gourmetNight(60, 'serveAll');
   expect(up.reviews.best.points).toBeGreaterThan(30);
   expect(up.reputation).toBe(90);
 });
 
 test('평판은 0점 아래로도 150점 위로도 가지 않는다', () => {
-  expect(gourmetNight(10, false).reputation).toBe(0);
-  expect(gourmetNight(140, true).reputation).toBe(150);
+  expect(gourmetNight(10, 'ignoreAll').reputation).toBe(0);
+  expect(gourmetNight(140, 'serveAll').reputation).toBe(150);
 });
 
 test('다음 날 손님은 평판 30점마다 8, 10, 12, 15, 17명이고 첫날은 늘 6명이다', () => {
@@ -1502,7 +1502,7 @@ test('다음 날 손님은 평판 30점마다 8, 10, 12, 15, 17명이고 첫날�
     expect(guestsWith(2, reputation)).toBe(count);
     expect(guestsWith(1, reputation)).toBe(6);
   }
-  const next = run(gourmetNight(0, true), { kind: 'startNextDay' });
+  const next = run(gourmetNight(0, 'serveAll'), { kind: 'startNextDay' });
   expect(next.reputation).toBe(30);
   expect(
     night(run(next, buy({ bone: 1 }), BOIL, { kind: 'openShop' })).arrivals,

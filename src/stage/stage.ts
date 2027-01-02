@@ -59,8 +59,7 @@ export type Placement = {
 type Listeners = {
   onTime(ms: number): void;
   onDraw(placement: Placement): void;
-  /** 마감 장부가 캔버스 오른쪽이나 아래에서 가리는 크기 */
-  covered(): { readonly right: number; readonly bottom: number };
+  coveredByLedger(): { readonly right: number; readonly bottom: number };
 };
 
 function boilingOf(state: GameState): [level: number, ms: number] {
@@ -113,7 +112,7 @@ export function createStage(
   let zoomTo = 0;
   let room = 0;
   let roomTo = 0;
-  let covered = { right: 0, bottom: 0 };
+  let coveredByLedger = { right: 0, bottom: 0 };
 
   function travel(next: readonly Leg[]) {
     legs = [...next];
@@ -136,10 +135,10 @@ export function createStage(
 
   function draw() {
     const { clientWidth: width, clientHeight: height } = canvas;
-    if (roomTo) covered = listeners.covered();
+    if (roomTo) coveredByLedger = listeners.coveredByLedger();
     const share = THREE.MathUtils.smoothstep(room, 0, 1);
-    const openWidth = width - covered.right * share;
-    const openHeight = height - covered.bottom * share;
+    const openWidth = width - coveredByLedger.right * share;
+    const openHeight = height - coveredByLedger.bottom * share;
     const pose = mixPose(
       mixPose(
         fitPose('front', openWidth, openHeight),
