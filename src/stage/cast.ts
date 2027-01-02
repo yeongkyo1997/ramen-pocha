@@ -96,7 +96,12 @@ const lengthOf = (path: readonly Point[]) =>
   }, 0);
 
 export function walkOf(
-  { path, moveStartedAt, delayMs, metersPerMs }: Actor,
+  {
+    path,
+    moveStartedAt,
+    delayMs,
+    metersPerMs,
+  }: Pick<Actor, 'path' | 'moveStartedAt' | 'delayMs' | 'metersPerMs'>,
   elapsed: number,
 ) {
   let walked = Math.max(0, elapsed - moveStartedAt - delayMs) * metersPerMs;
