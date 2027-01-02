@@ -90,6 +90,22 @@ const SOUP_COLOR: Readonly<Record<BrothId, number>> = {
   pork: 0xf2e4c8,
 };
 const SOUP_RADIUS = 0.118;
+const BIG_POT_RISE = 0.125;
+const BIG_POT_INSET = 0.008;
+
+/** 높은 솥에서 수면, 김, 누르는 자리가 올라가는 높이. */
+export const potRise = (gear: Gear) => (gear.potBones > 1 ? BIG_POT_RISE : 0);
+
+/** 위가 높아지면 원근 때문에 넓어지므로, 옆 솥과 겹치지 않게 그만큼 좁힌다. */
+export const potBox = (broth: BrothId, rise: number): Box => {
+  const [[left, bottom, back], [right, top, front]] = HIT_BOXES.pots[broth];
+  const inset = rise && BIG_POT_INSET;
+  return [
+    [left + inset, bottom, back],
+    [right - inset, top + rise, front],
+  ];
+};
+const POT_BASE = 0.934;
 const KETTLE_BASE = 0.935;
 const BUBBLES = 12;
 const PUFFS = 9;
@@ -125,7 +141,8 @@ export function createBoiling(broth: BrothId) {
 
   return {
     root,
-    show(level: number, ms: number) {
+    show(level: number, ms: number, rise: number) {
+      root.position.y = SOUP_TOP[broth][1] + rise;
       root.visible = level > 0;
       const amount = level / SIMMER.length;
       bubbles.forEach((bubble, i) => {
@@ -187,12 +204,49 @@ function createKettle() {
   return kettle;
 }
 
+function createTallPot() {
+  const steel = new THREE.MeshStandardMaterial({
+    color: 0xd4d8de,
+    roughness: 0.4,
+    metalness: 0.35,
+    side: THREE.DoubleSide,
+  });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x55555c });
+  const pot = new THREE.Group();
+  const height = 0.136 + BIG_POT_RISE;
+  const wall = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.133, 0.133, height, 24, 1, true),
+    steel,
+  );
+  wall.position.y = height / 2;
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.133, 0.008, 6, 32).rotateX(Math.PI / 2),
+    steel,
+  );
+  rim.position.y = height;
+  pot.add(wall, rim);
+  for (const x of [-0.145, 0.145]) {
+    const handle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.03, 0.02, 0.07),
+      dark,
+    );
+    handle.position.set(x, height - 0.06, 0);
+    pot.add(handle);
+  }
+  return pot;
+}
+
 /**
  * 두 화구의 육수. 돼지뼈 솥을 사기 전에는 오른쪽 화구의 솥 대신 주전자가 놓인다.
  */
 export function createBurners(pocha: THREE.Object3D) {
-  const porkPot = pocha.getObjectByName('pot_left');
-  if (!porkPot) throw new Error('모델에 pot_left 노드가 없습니다.');
+  const part = (name: string) => {
+    const node = pocha.getObjectByName(name);
+    if (!node) throw new Error(`모델에 ${name} 노드가 없습니다.`);
+    return node;
+  };
+  const porkPot = part('pot_left');
+  const soyPot = part('pot_right');
   const disc = new THREE.CircleGeometry(SOUP_RADIUS, 24).rotateX(-Math.PI / 2);
   const surface = (broth: BrothId) => {
     const mesh = new THREE.Mesh(
@@ -202,22 +256,39 @@ export function createBurners(pocha: THREE.Object3D) {
     mesh.position.set(...SOUP_TOP[broth]);
     return mesh;
   };
+  const soySoup = surface('soy');
   const porkSoup = surface('pork');
+  const tallPot = (broth: BrothId) => {
+    const pot = createTallPot();
+    const [x, , z] = SOUP_TOP[broth];
+    pot.position.set(x, POT_BASE, z);
+    return pot;
+  };
+  const soyTall = tallPot('soy');
+  const porkTall = tallPot('pork');
   const kettle = createKettle();
   kettle.position.set(SOUP_TOP.pork[0], KETTLE_BASE, SOUP_TOP.pork[2]);
   const root = new THREE.Group();
-  root.add(surface('soy'), porkSoup, kettle);
+  root.add(soySoup, porkSoup, kettle, soyTall, porkTall);
   let owned = false;
+  let rise = 0;
 
   return {
     root,
-    show(next: boolean) {
+    show(next: boolean, gear: Gear) {
       owned = next;
+      rise = potRise(gear);
+      soySoup.position.y = SOUP_TOP.soy[1] + rise;
+      porkSoup.position.y = SOUP_TOP.pork[1] + rise;
     },
     applyAfterView() {
+      const tall = rise > 0;
       porkSoup.visible = owned;
       kettle.visible = !owned;
-      porkPot.visible &&= owned;
+      soyTall.visible = tall;
+      porkTall.visible = tall && owned;
+      soyPot.visible &&= !tall;
+      porkPot.visible &&= owned && !tall;
     },
   };
 }

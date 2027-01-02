@@ -79,10 +79,7 @@ export function createPrepPanel(
         pip.classList.toggle('used', index >= state.slots);
       });
       setText(slotText, `남은 칸 ${state.slots}`);
-      setText(
-        bowls,
-        `팔 수 있는 라멘 ${sellable(stock, pots, state.menus)}그릇`,
-      );
+      setText(bowls, `팔 수 있는 라멘 ${sellable(state)}그릇`);
       const between = owned.length > 1 ? ' · ' : '\n';
       setText(
         soup,
@@ -104,6 +101,7 @@ export function createPrepPanel(
         node.disabled = reduce(state, action) === state;
         setText(cost, count ? `1칸 · ${count}개` : '1칸 · 생 재료 없음');
       }
+      const { potBones } = gearOf(state.owned);
       for (const { broth, node, name, cost, action } of boils) {
         const pot = pots[broth];
         node.hidden = !owned.includes(broth);
@@ -115,8 +113,10 @@ export function createPrepPanel(
         );
         setText(
           cost,
-          stock.bone === 0
-            ? '1칸 · 뼈 없음'
+          stock.bone < potBones
+            ? stock.bone === 0
+              ? '1칸 · 뼈 없음'
+              : `1칸 · 뼈 ${potBones}묶음 필요`
             : pot && !node.disabled
               ? `1칸 · 남은 ${pot.servings}그릇 버림`
               : '1칸',

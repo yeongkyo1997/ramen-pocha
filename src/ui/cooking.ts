@@ -28,7 +28,7 @@ import {
   type Topping,
   WATER_GOOD_MS,
 } from '../sim/rules';
-import { brothsOf } from '../sim/shop';
+import { brothsOf, gearOf } from '../sim/shop';
 import type { Placement, ScreenRect } from '../stage/stage';
 import { element, setText, tapButton } from './dom';
 import { BROTH_NAME } from './names';
@@ -79,7 +79,7 @@ const POT_NAME: Readonly<Record<BrothId, string>> = {
 };
 
 function potStatusText(
-  { pots, stock }: GameState,
+  { pots, stock, owned }: GameState,
   { reboils, elapsed }: Night,
   broth: BrothId,
 ) {
@@ -87,7 +87,8 @@ function potStatusText(
   const reboil = reboils[broth];
   if (pot) return `${pot.servings}그릇`;
   if (reboil) return `${Math.ceil((reboil.readyAt - elapsed) / 1_000)}초 뒤`;
-  return stock.bone > 0 ? '끓이기' : '뼈 없음';
+  if (stock.bone >= gearOf(owned).potBones) return '끓이기';
+  return stock.bone > 0 ? '뼈 모자람' : '뼈 없음';
 }
 
 function holdButton(

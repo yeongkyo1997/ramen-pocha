@@ -613,23 +613,28 @@ function delegateCut(state: Prep, ingredient: Topping): GameState {
 
 function boilBroth(state: Prep, broth: BrothId): GameState {
   const { slots, stock, pots, owned } = state;
-  if (slots === 0 || stock.bone === 0 || !brothsOf(owned).includes(broth))
+  const gear = gearOf(owned);
+  if (
+    slots === 0 ||
+    stock.bone < gear.potBones ||
+    !brothsOf(owned).includes(broth)
+  )
     return state;
   return {
     ...state,
     slots: slots - 1,
-    stock: { ...stock, bone: stock.bone - 1 },
+    stock: { ...stock, bone: stock.bone - gear.potBones },
     pots: {
       ...simmerPots(pots, 1),
-      [broth]: newPot(true, state.quality.bone),
+      [broth]: newPot(true, state.quality.bone, gear),
     },
   };
 }
 
 function openShop(state: Prep): GameState {
-  const { rng, stock, slots } = state;
+  const { rng, slots } = state;
   const pots = simmerPots(state.pots, slots);
-  if (sellable(stock, pots, state.menus) === 0)
+  if (sellable({ ...state, pots }) === 0)
     return closing(
       { ...campaignOf(state), pots },
       { sales: NO_SALES, reviews: NO_REVIEWS, missed: 0, soldOut: true },
@@ -724,7 +729,10 @@ function tick(state: Service, ms: number): GameState {
 
     for (const broth of BROTHS) {
       if (night.reboils[broth]?.readyAt !== at) continue;
-      pots = { ...pots, [broth]: newPot(false, state.quality.bone) };
+      pots = {
+        ...pots,
+        [broth]: newPot(false, state.quality.bone, gearOf(state.owned)),
+      };
       night = { ...night, reboils: { ...night.reboils, [broth]: null } };
     }
     if (!night.lastCall && at >= end) night = lastCall(night);
@@ -743,10 +751,10 @@ const sold = (sales: Sales, menu: MenuId, price: number, tip: Tip): Sales => ({
   fastTips: sales.fastTips + tip.fast,
 });
 
-const stationOf = (
-  { stock, pots }: Campaign,
+export const stationOf = (
+  { stock, pots, owned }: Progress,
   { kitchen, reboils }: Night,
-): Station => ({ kitchen, stock, pots, reboils });
+): Station => ({ kitchen, stock, pots, reboils, gear: gearOf(owned) });
 
 const canFill = (station: Station, seat: SeatIndex, menu: MenuId) =>
   canStillFill(station, seat, MENUS[menu].broth);
@@ -971,7 +979,9 @@ const close = (
       ...campaign,
       debut: campaign.debut.filter((menu) => !campaign.menus.includes(menu)),
       pots: mapPots(campaign.pots, (pot, broth) =>
-        reboils[broth] ? newPot(false, campaign.quality.bone) : pot,
+        reboils[broth]
+          ? newPot(false, campaign.quality.bone, gearOf(campaign.owned))
+          : pot,
       ),
     },
     { sales, reviews, missed, soldOut },

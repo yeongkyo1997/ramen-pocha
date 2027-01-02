@@ -11,12 +11,13 @@ import {
   type Ingredient,
   MENUS,
   type MenuId,
-  POT_SERVINGS,
+  type ShopId,
   type Stock,
   SUPPLIERS,
   type SupplierId,
   type Topping,
 } from './rules';
+import { type Gear, gearOf } from './shop';
 
 export type Order = Readonly<Record<Ingredient, number>>;
 
@@ -41,11 +42,21 @@ export const NO_ORDER: Order = {
   bone: 0,
 };
 
-export const sellable = (stock: Stock, pots: Pots, menus: readonly MenuId[]) =>
+export const sellable = ({
+  stock,
+  pots,
+  menus,
+  owned,
+}: {
+  readonly stock: Stock;
+  readonly pots: Pots;
+  readonly menus: readonly MenuId[];
+  readonly owned: readonly ShopId[];
+}) =>
   Math.max(
     ...menus.map((menu) =>
       Math.min(
-        brothAhead(stock, pots[MENUS[menu].broth]),
+        brothAhead(stock, pots[MENUS[menu].broth], gearOf(owned)),
         stock.noodle,
         ...toppingsOf([menu]).map((topping) =>
           Math.floor(stock[CUT[topping]] / MENUS[menu].toppings[topping]),
@@ -98,6 +109,7 @@ function guestsCovered(
   pots: Pots,
   bones: number,
   share: Readonly<Record<BrothId, number>>,
+  { potBones, potServings }: Gear,
 ) {
   const used = BROTHS.filter((broth) => share[broth] > 0);
   const held = {
@@ -107,7 +119,8 @@ function guestsCovered(
   const covered = (broth: BrothId) =>
     withoutFloatError(held[broth] / share[broth]);
   const lowest = () => used.reduce((a, b) => (covered(b) < covered(a) ? b : a));
-  for (let bone = 0; bone < bones; bone += 1) held[lowest()] += POT_SERVINGS;
+  for (let bone = potBones; bone <= bones; bone += potBones)
+    held[lowest()] += potServings;
   return covered(lowest());
 }
 
@@ -120,6 +133,7 @@ export function suggestOrder(
     stock,
     pots,
     menus,
+    owned,
   }: {
     readonly day: number;
     readonly reputation: number;
@@ -128,26 +142,30 @@ export function suggestOrder(
     readonly stock: Stock;
     readonly pots: Pots;
     readonly menus: readonly MenuId[];
+    readonly owned: readonly ShopId[];
   },
   from: SupplierId,
 ): { readonly order: Order; readonly short: boolean } {
   const guests = guestsPerNight({ day, reputation, repaid });
-  return fill(stock, pots, menus, guests, from, money);
+  return fill(stock, pots, menus, gearOf(owned), guests, from, money);
 }
 
 export function creditOrder({
   money,
   stock,
   pots,
+  owned,
 }: {
   readonly money: number;
   readonly stock: Stock;
   readonly pots: Pots;
+  readonly owned: readonly ShopId[];
 }): Order | null {
   const { order } = fill(
     stock,
     pots,
     ['soy'],
+    gearOf(owned),
     CREDIT_SERVINGS,
     'wholesale',
     Number.POSITIVE_INFINITY,
@@ -159,6 +177,7 @@ function fill(
   stock: Stock,
   pots: Pots,
   menus: readonly MenuId[],
+  gear: Gear,
   target: number,
   from: SupplierId,
   money: number,
@@ -168,17 +187,23 @@ function fill(
   const order = { ...NO_ORDER };
   const ready = (item: Ingredient) =>
     item === 'bone'
-      ? guestsCovered(pots, stock.bone + order.bone, share)
+      ? guestsCovered(pots, stock.bone + order.bone, share, gear)
       : (servings[item](stock) + order[item] * BUNDLES[item].amount) /
         need[item];
+  /** 뼈는 남은 것과 합쳐 한 솥분이 되게 늘린다. */
+  const step = (item: Ingredient) =>
+    item === 'bone'
+      ? gear.potBones - ((stock.bone + order.bone) % gear.potBones)
+      : 1;
   const used = INGREDIENTS.filter((item) => item === 'bone' || need[item] > 0);
   for (;;) {
     const [least] = used
       .filter((item) => ready(item) < target)
       .sort((a, b) => ready(a) - ready(b));
     if (!least) return { order, short: false };
-    if (orderCost(order, from) + bundlePrice(least, from) > money)
+    const more = step(least);
+    if (orderCost(order, from) + bundlePrice(least, from) * more > money)
       return { order, short: true };
-    order[least] += 1;
+    order[least] += more;
   }
 }

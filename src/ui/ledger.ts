@@ -1,6 +1,6 @@
 import { depositShown, dueOn, nextPayday, owed } from '../sim/debt';
 import { type Freshness, freshnessOf, isLastNight } from '../sim/freshness';
-import type { Action, GameState } from '../sim/game';
+import { type Action, type GameState, stationOf } from '../sim/game';
 import { servingsLeft } from '../sim/kitchen';
 import { toppingsOf } from '../sim/menu';
 import { type Pot, potQuality, simmer } from '../sim/pot';
@@ -63,6 +63,10 @@ type Row = {
   readonly have: (state: GameState) => string;
 };
 
+/** 큰 솥에서는 뼈 한 묶음이 한 솥분이 안 된다. */
+const unitOf = (item: Ingredient, { owned }: GameState) =>
+  item === 'bone' && gearOf(owned).potBones > 1 ? '묶음' : ROWS[item].unit;
+
 const ROWS: Readonly<Record<Ingredient, Row>> = {
   noodle: {
     name: '면',
@@ -98,7 +102,9 @@ const ROWS: Readonly<Record<Ingredient, Row>> = {
         const freshness = pot ? ` · ${brothFreshnessText(pot, slots)}` : '';
         return `\n${BROTH_NAME[broth]} ${pot?.servings ?? 0}그릇${freshness}`;
       });
-      return `${stock.bone}솥분${soups.join('')}`;
+      const { potBones } = gearOf(owned);
+      const needed = potBones > 1 ? ` · 한 솥에 ${potBones}묶음` : '';
+      return `${stock.bone}${unitOf('bone', state)}${needed}${soups.join('')}`;
     },
   },
 };
@@ -111,11 +117,11 @@ const SUPPLIER_NAME: Readonly<Record<SupplierId, string>> = {
 const slotText = (from: SupplierId) =>
   SUPPLIERS[from].slots ? ` · ${SUPPLIERS[from].slots}칸` : '';
 
-const creditText = (order: Order) =>
+const creditText = (order: Order, state: GameState) =>
   `외상으로 받는 것: ${INGREDIENTS.filter((item) => order[item])
     .map(
       (item) =>
-        `${ROWS[item].name} ${order[item] * BUNDLES[item].amount}${ROWS[item].unit}`,
+        `${ROWS[item].name} ${order[item] * BUNDLES[item].amount}${unitOf(item, state)}`,
     )
     .join(
       ', ',
@@ -231,7 +237,8 @@ export function createLedger(
   function paint() {
     const cost = orderCost(draft, from);
     for (const { item, label, less, count, more } of lines) {
-      const { name, unit } = ROWS[item];
+      const { name } = ROWS[item];
+      const unit = unitOf(item, current);
       const price = bundlePrice(item, from);
       setText(label, `${name} ${BUNDLES[item].amount}${unit} ${won(price)}`);
       setText(count, String(draft[item]));
@@ -293,7 +300,7 @@ export function createLedger(
     paint();
     const credit = state.phase === 'prep' ? creditOrder(state) : null;
     creditBox.hidden = !credit;
-    if (credit) setText(creditNote, creditText(credit));
+    if (credit) setText(creditNote, creditText(credit, state));
   }
 
   return { render };
@@ -309,12 +316,13 @@ export function createNote(root: HTMLElement) {
       note.hidden = !open;
       if (state.phase !== 'service') return;
       const { stock, pots, owned, night } = state;
+      const station = stationOf(state, night);
       setText(debt, debtText(state, { deposit: false }));
       setText(
         bowls,
         state.menus
           .map((menu) => {
-            const count = servingsLeft({ ...night, stock, pots }, menu);
+            const count = servingsLeft(station, menu);
             const each = toppingsOf([menu])
               .map(
                 (topping) =>

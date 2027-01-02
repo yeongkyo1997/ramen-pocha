@@ -1,15 +1,23 @@
 import { expect, test } from 'bun:test';
-import type { Action, GameState } from '../src/sim/game';
+import { type Action, type GameState, reduce } from '../src/sim/game';
 import type { ShopId } from '../src/sim/rules';
+import { suggestOrder } from '../src/sim/stock';
 import {
+  BOIL,
   buy,
   delegateCut,
+  empty,
   FULL_POT,
   morning,
   NEGI,
   nextDay,
+  night,
+  POUR,
+  pour,
   prep,
   run,
+  tick,
+  withPreppedStock,
 } from './helpers';
 
 const OPEN = { kind: 'openShop' } as const;
@@ -41,6 +49,65 @@ test('냉장고는 산 다음 날 밤부터 면과 손질한 토핑을 절반만
     stock: { noodle: 5, cutNegi: 5 },
     pots: { soy: { lostOvernight: 30 } },
   });
+});
+
+const bigPotDay = () => nextDay(picked('bigPot'));
+
+test('큰 솥은 산 다음 날부터 뼈 두 묶음으로 20그릇을 끓인다', () => {
+  const today = run(morning(2, 200_000), buy({ bone: 1 }), BOIL);
+  expect(prep(today).pots.soy?.servings).toBe(10);
+  const one = run(bigPotDay(), buy({ bone: 1 }));
+  expect(reduce(one, BOIL)).toBe(one);
+  const boiled = run(one, buy({ bone: 1 }), BOIL);
+  expect(prep(boiled)).toMatchObject({
+    stock: { bone: 0 },
+    pots: { soy: { servings: 20 } },
+  });
+});
+
+test('사기 전에 남은 육수는 큰 솥을 사도 그릇 수가 그대로다', () => {
+  const left = {
+    ...morning(2, 200_000),
+    pots: { soy: { ...FULL_POT, servings: 4 }, pork: null },
+  };
+  expect(nextDay(picked('bigPot', left))).toMatchObject({
+    pots: { soy: { servings: 4 } },
+  });
+});
+
+test('큰 솥은 밤에 다시 끓일 때도 뼈 두 묶음을 쓴다', () => {
+  const morningAfter = bigPotDay();
+  const stocked = (bone: number): GameState => ({
+    ...morningAfter,
+    stock: { ...withPreppedStock(morningAfter).stock, bone },
+    pots: { soy: { ...FULL_POT, servings: 1 }, pork: null },
+  });
+  const emptied = (bone: number) =>
+    run(
+      stocked(bone),
+      OPEN,
+      tick(night(run(stocked(bone), OPEN)).arrivals[0]?.at ?? 0),
+      ...pour(1_600),
+      empty(0),
+    );
+  const boiling = run(emptied(3), POUR);
+  expect(boiling).toMatchObject({ stock: { bone: 1 } });
+  expect(run(boiling, tick(40_000))).toMatchObject({
+    pots: { soy: { servings: 20 } },
+  });
+  expect(emptied(1)).toMatchObject({ phase: 'closing', soldOut: true });
+});
+
+test('큰 솥의 자동 주문과 외상은 뼈를 한 솥분씩 채운다', () => {
+  const day = { ...bigPotDay(), money: 1_000_000 };
+  const boneFor = (bone: number) =>
+    suggestOrder({ ...day, stock: { ...day.stock, bone } }, 'wholesale').order
+      .bone;
+  expect(boneFor(0)).toBe(2);
+  expect(boneFor(1)).toBe(1);
+  expect(boneFor(2)).toBe(0);
+  const broke = run({ ...day, money: 0 }, { kind: 'takeCredit' });
+  expect(prep(broke).stock.bone).toBe(2);
 });
 
 /** 둘째 날 마감에서 이 업그레이드를 담은 상태. */

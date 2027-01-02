@@ -7,6 +7,7 @@ import {
   ramenTotal,
   reduce,
   type SeatIndex,
+  stationOf,
   tipTotal,
 } from '../src/sim/game';
 import type { Guest, Visitor } from '../src/sim/guests';
@@ -370,7 +371,7 @@ test('팔 수 있는 라멘이 없으면 가게를 열자마자 마감한다', (
     ...NEGI,
     BOIL,
   );
-  expect(sellable(prep(raw).stock, raw.pots, ['soy'])).toBe(0);
+  expect(sellable(prep(raw))).toBe(0);
   expect(run(raw, { kind: 'openShop' })).toMatchObject({
     phase: 'closing',
     money: 12_000,
@@ -594,12 +595,7 @@ test('재료가 건지개와 그릇에만 남아 있으면 품절이 아니다',
   });
   const cooking = run(last, drop(), ...pour(1_600));
   expect(night(cooking)).toMatchObject({ soldOut: false, lastCall: false });
-  expect(
-    servingsLeft(
-      { ...night(cooking), stock: cooking.stock, pots: cooking.pots },
-      'soy',
-    ),
-  ).toBe(1);
+  expect(servingsLeft(stationOf(cooking, night(cooking)), 'soy')).toBe(1);
 });
 
 test('마지막 남은 라멘을 버리면 품절이 되고, 손님이 없으면 바로 마감한다', () => {

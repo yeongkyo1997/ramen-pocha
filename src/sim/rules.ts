@@ -3,7 +3,7 @@ export const START_MONEY = 30_000;
 export type Ingredient = 'noodle' | 'negi' | 'egg' | 'chashu' | 'bone';
 export type Topping = 'negi' | 'egg' | 'chashu';
 
-/** 면은 그릇분, 파와 달걀과 차슈는 개, 뼈는 솥분으로 센다. */
+/** 면은 그릇분, 파와 달걀과 차슈는 개, 뼈는 작은 솥의 솥분으로 센다. */
 export type Stock = Readonly<
   Record<Ingredient | 'cutNegi' | 'cutEgg' | 'cutChashu', number>
 >;
@@ -45,6 +45,8 @@ export const PREP_SLOTS = 6;
 /** 큰 도마가 있으면 한 번의 손질에 만드는 묶음. */
 export const BIG_BOARD_BUNDLES = 2;
 export const POT_SERVINGS = 10;
+/** 큰 솥은 한 솥의 그릇 수와 드는 뼈에 곱한다. */
+export const BIG_POT_TIMES = 2;
 export const CREDIT_SERVINGS = 6;
 /** 끓인 칸이 1부터 6일 때 뼈의 품질에 곱한다. */
 export const SIMMER: readonly number[] = [0.7, 0.8, 0.87, 0.93, 0.97, 1];
@@ -138,7 +140,7 @@ export const SHOP: Readonly<
   chashu: { price: 80_000, made: true },
   moodeum: { price: 60_000, made: true },
   extraBasket: { price: 20_000, made: false },
-  bigPot: { price: 30_000, made: false },
+  bigPot: { price: 30_000, made: true },
   noodleStand: { price: 30_000, made: false },
   bigBoard: { price: 20_000, made: true },
   fridge: { price: 20_000, made: true },

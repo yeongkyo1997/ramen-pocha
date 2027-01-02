@@ -10,6 +10,8 @@ import {
   createBurners,
   createCookware,
   HIT_BOXES,
+  potBox,
+  potRise,
 } from './cookware';
 import { createGuests } from './guests';
 import type { Pocha } from './pocha';
@@ -143,6 +145,7 @@ export function createStage(
   let carry = 0;
   let zoom = 0;
   let zoomTo = 0;
+  let rise = 0;
   let room = 0;
   let roomTo = 0;
   let covered = { right: 0, bottom: 0 };
@@ -216,8 +219,8 @@ export function createStage(
       baskets: HIT_BOXES.baskets.map(around),
       bowls: HIT_BOXES.bowls.map(around),
       pots: {
-        soy: around(HIT_BOXES.pots.soy),
-        pork: around(HIT_BOXES.pots.pork),
+        soy: around(potBox('soy', rise)),
+        pork: around(potBox('pork', rise)),
       },
       tubs: {
         negi: around(HIT_BOXES.tubs.negi),
@@ -276,10 +279,13 @@ export function createStage(
       const gear = gearOf(state?.owned ?? []);
       cookware.show(night, gear);
       upgrades.show(gear);
+      rise = potRise(gear);
       burners.show(
         state !== undefined && brothsOf(state.owned).includes('pork'),
+        gear,
       );
-      for (const { broth, show } of boiling) show(...boilingOf(state, broth));
+      for (const { broth, show } of boiling)
+        show(...boilingOf(state, broth), rise);
       running = state !== undefined && isRunning(state);
       if (!running) clock = undefined;
 
