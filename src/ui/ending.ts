@@ -1,6 +1,7 @@
 import { type Ending, endingOf, owed } from '../sim/debt';
 import type { GameState } from '../sim/game';
 import { stageOf } from '../sim/reputation';
+import { MOMENT_MS } from '../stage/ending';
 import { STAGE_NAME } from './closing';
 import { button, element, setText, won } from './dom';
 import type { Session } from './hud';
@@ -36,15 +37,13 @@ export const ENDINGS: Readonly<
   },
 };
 
-const LINE_MS = 6_000;
-
 export function createEnding(
   root: HTMLElement,
-  { signal, onRecord, onLeave }: Session,
+  { signal, onRecord, onMoment, onLeave }: Session,
 ) {
   let advance = () => {};
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let playing = false;
+  let playing: Ended | undefined;
   signal.addEventListener('abort', () => clearTimeout(timer));
 
   const scene = button('', () => advance(), root, 'ending-scene');
@@ -84,24 +83,36 @@ export function createEnding(
 
   function play(state: Ended, index: number) {
     clearTimeout(timer);
+    onMoment(index);
     const text = ENDINGS[endingOf(state)].lines[index];
     if (text === undefined) return showRecord(state);
     setText(sentence, text);
     advance = () => play(state, index + 1);
-    timer = setTimeout(advance, LINE_MS);
+    timer = setTimeout(advance, MOMENT_MS);
   }
+
+  // 장면 도중에 화면을 떠났다가 돌아오면 처음부터 다시 보여준다.
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (!playing || scene.hidden) return;
+      if (document.hidden) clearTimeout(timer);
+      else play(playing, 0);
+    },
+    { signal },
+  );
 
   return {
     render(state: GameState) {
       if (state.phase !== 'ending') {
         clearTimeout(timer);
-        playing = false;
+        playing = undefined;
         scene.hidden = true;
         record.hidden = true;
         return;
       }
       if (playing) return;
-      playing = true;
+      playing = state;
       record.hidden = true;
       scene.hidden = false;
       play(state, 0);

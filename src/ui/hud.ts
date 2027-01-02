@@ -39,6 +39,7 @@ export type Session = {
   onRecord(ending: Ending): void;
   onLeave(): void;
   onRepayShown(): void;
+  onMoment(index: number): void;
 };
 
 const REDO = '오늘을 처음부터';

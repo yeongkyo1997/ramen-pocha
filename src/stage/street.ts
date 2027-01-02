@@ -19,7 +19,7 @@ type Sign = {
 type Windows = readonly [left: number | null, right: number | null];
 
 type Units = {
-  shutter: { sign?: Sign; upstairs: Windows };
+  shutter: { sign?: Sign; upstairs: Windows; vacant?: true };
   shop: { sign?: Sign; upstairs: Windows; awning: number };
   door: { sign?: Sign; upstairs: Windows };
   alley: object;
@@ -77,7 +77,7 @@ const SIDES: readonly Side[] = [
       { kind: 'shutter', width: 2.4, sign: RICE, upstairs: [DARK, DARK] },
       { kind: 'alley', width: 1 },
       { kind: 'door', width: 2.5, sign: BARBER, upstairs: [CREAM, DARK] },
-      { kind: 'shutter', width: 2.4, upstairs: [DARK, DARK] },
+      { kind: 'shutter', width: 2.4, upstairs: [DARK, DARK], vacant: true },
       {
         kind: 'shop',
         width: 2.6,
@@ -457,8 +457,10 @@ const UNITS: {
   ) => void;
 } = {
   shutter(kit, x, unit, wall) {
-    const { width } = unit;
+    const { width, vacant } = unit;
     facade(kit, x, unit, wall);
+    // 빈 가게의 앞면은 열려야 해서 shopfront.ts가 따로 그린다.
+    if (vacant) return;
     for (let i = 0; i < 15; i++)
       kit.box([width - 0.5, 0.11, 0.05], [x, 0.1 + i * 0.13, 0.03], 0x6a6e74);
     kit.box([width - 0.4, 0.2, 0.18], [x, 2.05, 0.06], 0x3a3c42);
@@ -580,7 +582,16 @@ function buildSide({ units, props }: Side) {
   return kit;
 }
 
-export function createStreet() {
+function vacantOf({ units }: Side) {
+  let left = -STREET_END;
+  for (const unit of units) {
+    if (unit.kind === 'shutter' && unit.vacant) return left + unit.width / 2;
+    left += unit.width;
+  }
+  return null;
+}
+
+export function createStreet(vacantShop: THREE.Object3D) {
   const puddleMaps = {
     plain: createPuddles(1, '#fff', 0.6),
     wet: createPuddles(1.35, '#ddd', 0.75),
@@ -657,6 +668,11 @@ export function createStreet() {
       new THREE.Mesh(mergeGeometries(kit.glow), glow),
       reflection,
     );
+    const vacant = vacantOf(side);
+    if (vacant) {
+      vacantShop.position.x = vacant;
+      group.add(vacantShop);
+    }
     root.add(group);
     group.updateMatrixWorld(true);
     return {

@@ -993,7 +993,7 @@ body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 0 20px 14%;
+  padding: 0 20px 8vh;
   border-radius: 0;
   background: transparent;
   font-size: 22px;
@@ -1001,9 +1001,10 @@ body {
   word-break: keep-all;
 }
 
+/* 마지막 장면의 포차나 가게, 손님을 가리지 않게 세로에서는 위, 가로에서는 왼쪽에 둔다. */
 .record {
   position: absolute;
-  top: 50%;
+  top: 12px;
   left: 50%;
   display: grid;
   gap: 8px;
@@ -1013,7 +1014,16 @@ body {
   background: #12141ff2;
   font-variant-numeric: tabular-nums;
   pointer-events: auto;
-  translate: -50% -50%;
+  translate: -50% 0;
+}
+
+@media (orientation: landscape) {
+  .record {
+    top: 50%;
+    left: 12px;
+    width: min(260px, calc(100% - 32px));
+    translate: 0 -50%;
+  }
 }
 
 #hud .record .earned {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { App } from '../app';
+import { type Ending, endingOf } from '../sim/debt';
 import { type GameState, isRunning, type Phase } from '../sim/game';
 import { BROTHS, type BrothId, SIMMER, type Topping } from '../sim/rules';
 import { brothsOf, gearOf } from '../sim/shop';
@@ -14,8 +15,10 @@ import {
   potRise,
 } from './cookware';
 import { createDecor } from './decor';
-import { createGuests } from './guests';
+import { type Crowd, crowdOf, endingFrame, MOMENT_MS } from './ending';
+import { createEndingGuests, createGuests } from './guests';
 import type { Pocha } from './pocha';
+import { createShopfront } from './shopfront';
 import { createStreet, type StreetLook } from './street';
 import { createUpgrades } from './upgrades';
 import { createWeatherEffects, WEATHERS, weatherOf } from './weather';
@@ -73,12 +76,12 @@ const lighting: Record<Scene, Light> = {
   },
   ending: {
     time: 'night',
-    sky: 0x0b0c14,
-    ambient: 0.5,
-    sun: 0.15,
-    glow: 0.35,
-    lamps: 0.4,
-    puddleReflection: 0.4,
+    sky: 0x12141f,
+    ambient: 0.7,
+    sun: 0.25,
+    glow: 1,
+    lamps: 1,
+    puddleReflection: 1,
     puddles: true,
   },
 };
@@ -178,7 +181,8 @@ export function createStage(
   const ambient = new THREE.HemisphereLight(0xffe9d2, 0x5a5468);
   const sun = new THREE.DirectionalLight(0xffd0a0);
   sun.position.set(-3, 5, 4);
-  const street = createStreet();
+  const shopfront = createShopfront(pocha.root);
+  const street = createStreet(shopfront.front);
   const effects = createWeatherEffects();
   const guests = createGuests();
   const upgrades = createUpgrades(pocha.root);
@@ -186,6 +190,16 @@ export function createStage(
   const cookware = createCookware(pocha.root, upgrades.third);
   const burners = createBurners(pocha.root);
   const boiling = BROTHS.map((broth) => ({ broth, ...createBoiling(broth) }));
+  const visitors = createEndingGuests();
+  const cart = [
+    pocha.root,
+    guests.root,
+    cookware.root,
+    burners.root,
+    upgrades.root,
+    decor.root,
+    ...boiling.map(({ root }) => root),
+  ];
   scene.add(ambient, sun, pocha.root, guests.root, cookware.root);
   scene.add(
     street.root,
@@ -194,8 +208,15 @@ export function createStage(
     upgrades.root,
     decor.root,
     ...boiling.map(({ root }) => root),
+    visitors.root,
+    shopfront.stools,
+    shopfront.lamp,
   );
+  shopfront.lamp.position.set(0.7, 1.4, -1.6);
 
+  let ending: { outcome: Ending; crowd: Crowd } | undefined;
+  let moment = 0;
+  let endingMs = 0;
   let shown: Scene | undefined;
   let weather = WEATHERS.clear;
   let blend = 0;
@@ -222,7 +243,10 @@ export function createStage(
     elapsed = 0;
   }
 
+  // 마지막 문장 뒤의 캠페인 기록이 떠 있는 동안에도 손님은 계속 움직인다.
   function advance(ms: number) {
+    const until = moment < 3 ? (moment + 1) * MOMENT_MS : Number.MAX_VALUE;
+    if (ending) endingMs = Math.min(endingMs + ms, until);
     const cameraMoving = legs.length > 0;
     if (!cameraMoving) decor.advance(ms);
     const step = ms / ZOOM_MS;
@@ -235,6 +259,30 @@ export function createStage(
     const t = Math.min(elapsed / leg.ms, 1);
     blend = THREE.MathUtils.lerp(from, leg.to, t * t * (3 - 2 * t));
     if (t === 1) travel(legs.slice(1));
+  }
+
+  function drawEnding(wide: boolean) {
+    if (!ending) {
+      canvas.style.filter = '';
+      visitors.show([], 0);
+      for (const node of cart) node.visible = true;
+      shopfront.show({ place: 'pocha', shutter: 0, lanterns: 0 });
+      return;
+    }
+    const shape = wide ? 'wide' : 'tall';
+    const frame = endingFrame(ending.outcome, ending.crowd, endingMs, shape);
+    canvas.style.filter = `brightness(${frame.brightness})`;
+    for (const node of cart) node.visible = frame.place === 'pocha';
+    shopfront.show(frame);
+    street.show(lighting.ending, frame.ground);
+    visitors.show(frame.visitors, endingMs / 1000);
+    if (frame.catchUp) decor.cue();
+    const count = 4 + decor.lanterns;
+    const levels = Array.from({ length: count }, (_, i) =>
+      THREE.MathUtils.clamp(frame.lanterns * count - i, 0, 1),
+    );
+    pocha.lightLanterns(levels.slice(0, 4));
+    decor.lightLanterns(levels.slice(4), lighting.ending.glow, frame.lanterns);
   }
 
   function draw() {
@@ -264,6 +312,7 @@ export function createStage(
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
     guests.restageFor(width > height);
+    drawEnding(width > height);
     burners.applyAfterView();
     upgrades.applyAfterView();
     decor.applyAfterView(side === 'front');
@@ -333,8 +382,9 @@ export function createStage(
     draw();
     const moving =
       legs.length > 0 || zoom !== zoomTo || room !== roomTo || decor.revealing;
-    last = moving || precipitating ? now : undefined;
-    if (moving || running || precipitating) wake();
+    const playing = moving || precipitating || ending !== undefined;
+    last = playing ? now : undefined;
+    if (playing || running) wake();
   }
 
   function resize() {
@@ -351,6 +401,13 @@ export function createStage(
       decor.cue();
       wake();
     },
+    /** 엔딩의 n번째 문장이 뜰 때 장면을 그 순간의 처음으로 옮긴다. 3은 캠페인 기록이다. */
+    playMoment(index: number) {
+      moment = index;
+      endingMs = index * MOMENT_MS;
+      if (index === 0) decor.rewind();
+      wake();
+    },
     render(app: App) {
       const state = app.screen === 'game' ? app.state : undefined;
       const scene: Scene = state?.phase ?? 'title';
@@ -363,6 +420,10 @@ export function createStage(
       ambient.intensity = light.ambient;
       sun.intensity = light.sun * weather.sun;
       pocha.setGlow(light.glow);
+      ending =
+        state?.phase === 'ending'
+          ? { outcome: endingOf(state), crowd: crowdOf(state.reputation) }
+          : undefined;
       street.show(light, weather.ground);
       const night = state?.phase === 'service' ? state.night : undefined;
       guests.show(state?.day ?? 0, night, weather.outfit);
