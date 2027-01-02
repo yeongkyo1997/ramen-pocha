@@ -32,8 +32,7 @@ type Prop = { readonly kind: Props; readonly x: number };
 type Side = {
   readonly z: number;
   readonly turn: number;
-  /** 카메라가 여기 있으면 이쪽 물건이 포차를 가린다. */
-  readonly inTheWay: (camera: THREE.Vector3) => boolean;
+  readonly blocksCounter: (camera: THREE.Vector3) => boolean;
   readonly units: readonly Unit[];
   readonly props: readonly Prop[];
 };
@@ -44,42 +43,43 @@ const CREAM = 0xffd08a;
 const ORANGE = 0xff8a3c;
 const PALE = 0xffe2a8;
 
-const 이발: Sign = {
+const BARBER: Sign = {
   text: '이발',
   bg: '#fff3df',
   fg: '#b3261e',
   vertical: true,
 };
-const 철물: Sign = { text: '철물', bg: '#e0a020', fg: '#2b1810' };
-const 쌀집: Sign = { text: '쌀집', bg: '#3d6a4a', fg: '#fff3df' };
-const 분식: Sign = { text: '분식', bg: '#c8402c', fg: '#fff3df' };
-const 세탁: Sign = {
+const HARDWARE: Sign = { text: '철물', bg: '#e0a020', fg: '#2b1810' };
+const RICE: Sign = { text: '쌀집', bg: '#3d6a4a', fg: '#fff3df' };
+const SNACKS: Sign = { text: '분식', bg: '#c8402c', fg: '#fff3df' };
+const LAUNDRY: Sign = {
   text: '세탁',
   bg: '#2f6a5a',
   fg: '#fff3df',
   vertical: true,
 };
-const SIGNS = [이발, 철물, 쌀집, 분식, 세탁];
+const SIGNS = [BARBER, HARDWARE, RICE, SNACKS, LAUNDRY];
 
 const STREET_END = 9;
+const WIRE_HEIGHTS = [3, 3.15, 3.4] as const;
+const WHITE_CELLS = 1;
 
 const SIDES: readonly Side[] = [
   {
     z: -2.3,
     turn: 0,
-    // 세로 주방 시점처럼 전선 높이에서 내려다보면 전선이 조리대를 가로지른다.
-    inTheWay: ({ y, z }) => y > 2.95 && z < -1.3,
+    blocksCounter: ({ y, z }) => y > WIRE_HEIGHTS[0] - 0.05 && z < -1.3,
     units: [
       { kind: 'shop', width: 2.6, awning: 0x3d6a8a, upstairs: [DARK, AMBER] },
-      { kind: 'shutter', width: 2.4, sign: 쌀집, upstairs: [DARK, DARK] },
+      { kind: 'shutter', width: 2.4, sign: RICE, upstairs: [DARK, DARK] },
       { kind: 'alley', width: 1 },
-      { kind: 'door', width: 2.5, sign: 이발, upstairs: [CREAM, DARK] },
-      { kind: 'shutter', width: 2.4, upstairs: [AMBER, PALE] },
+      { kind: 'door', width: 2.5, sign: BARBER, upstairs: [CREAM, DARK] },
+      { kind: 'shutter', width: 2.4, upstairs: [DARK, DARK] },
       {
         kind: 'shop',
         width: 2.6,
         awning: 0x4a7a4a,
-        sign: 철물,
+        sign: HARDWARE,
         upstairs: [DARK, ORANGE],
       },
       { kind: 'alley', width: 1.4 },
@@ -97,7 +97,7 @@ const SIDES: readonly Side[] = [
   {
     z: 4.3,
     turn: Math.PI,
-    inTheWay: ({ z }) => z > 3.3,
+    blocksCounter: ({ z }) => z > 3.3,
     units: [
       { kind: 'shutter', width: 2.5, upstairs: [DARK, CREAM] },
       { kind: 'shop', width: 2.6, awning: 0x8a6a2c, upstairs: [AMBER, DARK] },
@@ -107,10 +107,10 @@ const SIDES: readonly Side[] = [
         kind: 'shop',
         width: 2.6,
         awning: 0xb84a34,
-        sign: 분식,
+        sign: SNACKS,
         upstairs: [PALE, DARK],
       },
-      { kind: 'door', width: 2.3, sign: 세탁, upstairs: [DARK, ORANGE] },
+      { kind: 'door', width: 2.3, sign: LAUNDRY, upstairs: [DARK, ORANGE] },
       { kind: 'shutter', width: 2.5, upstairs: [DARK, DARK] },
       { kind: 'shop', width: 2.5, awning: 0x3d7a6a, upstairs: [CREAM, AMBER] },
     ],
@@ -140,7 +140,13 @@ const NEAR_PUDDLES = [
   [-1.2, 2.9, 0.7],
 ] as const;
 
-const ATLAS = { width: 1024, height: 512, columns: 5, cell: [200, 150] };
+const ATLAS = {
+  width: 1024,
+  height: 512,
+  columns: 5,
+  cellWidth: 200,
+  cellHeight: 150,
+};
 const PX_PER_M = 150;
 
 type Rect = readonly [x: number, y: number, width: number, height: number];
@@ -148,14 +154,12 @@ type Rect = readonly [x: number, y: number, width: number, height: number];
 const signSize = ({ vertical }: Sign): readonly [number, number] =>
   vertical ? [0.4, 0.95] : [1.2, 0.42];
 
-// 칸 0은 간판이 아닌 빛이 쓰는 흰 칸이다.
 function signRect(sign: Sign): Rect {
-  const index = SIGNS.indexOf(sign) + 1;
-  const [cellWidth = 0, cellHeight = 0] = ATLAS.cell;
+  const index = SIGNS.indexOf(sign) + WHITE_CELLS;
   const [width, height] = signSize(sign);
   return [
-    (index % ATLAS.columns) * cellWidth,
-    Math.floor(index / ATLAS.columns) * cellHeight,
+    (index % ATLAS.columns) * ATLAS.cellWidth,
+    Math.floor(index / ATLAS.columns) * ATLAS.cellHeight,
     width * PX_PER_M,
     height * PX_PER_M,
   ];
@@ -310,8 +314,7 @@ function createKit() {
   const glow: THREE.BufferGeometry[] = [];
   const streaks: THREE.BufferGeometry[] = [];
 
-  // 반사는 계산하지 않는다. 빛의 번진 줄기를 바닥 아래에 뒤집어 둔다.
-  const reflect = (
+  const addStreak = (
     [width, height]: readonly [number, number],
     [x, y, z]: Spot,
     color: number,
@@ -351,7 +354,7 @@ function createKit() {
     },
     lamp(size: Size, at: Spot, color: number) {
       shine(box(size, at), color);
-      reflect([size[0], size[1]], at, color);
+      addStreak([size[0], size[1]], at, color);
     },
     sign(sign: Sign, [x, y, z]: Spot) {
       const [width, height] = signSize(sign);
@@ -365,7 +368,7 @@ function createKit() {
           1 - (py + (1 - uv.getY(i)) * ph) / ATLAS.height,
         );
       glow.push(painted(plane, 0xffffff));
-      reflect([width, height], [x, y, z], new THREE.Color(sign.bg).getHex());
+      addStreak([width, height], [x, y, z], new THREE.Color(sign.bg).getHex());
     },
   };
 }
@@ -467,7 +470,7 @@ const BOTTLES = [0xd0342c, 0x3d8a5a, 0xe0a020, 0x3d6b8f] as const;
 
 function wires(kit: Kit) {
   const sag = (x: number) => 0.2 * Math.abs(Math.sin((x / 6) * Math.PI));
-  for (const height of [3, 3.15, 3.4])
+  for (const height of WIRE_HEIGHTS)
     for (let x = -STREET_END; x < STREET_END; x += 0.5) {
       const from = height - sag(x);
       const to = height - sag(x + 0.5);
@@ -581,7 +584,7 @@ export function createStreet() {
     return {
       group,
       reflection,
-      inTheWay: side.inTheWay,
+      blocksCounter: side.blocksCounter,
       corners: [...kit.lit, ...kit.glow].flatMap((piece) => {
         const position = piece.getAttribute('position');
         return Array.from({ length: position.count }, (_, i) =>
@@ -611,9 +614,9 @@ export function createStreet() {
       view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(view);
       // 상자로 겹침을 보면 화면 밖의 긴 벽도 보인다고 해서 꼭짓점으로 본다.
-      for (const { group, inTheWay, corners } of sides)
+      for (const { group, blocksCounter, corners } of sides)
         group.visible =
-          !inTheWay(camera.position) &&
+          !blocksCounter(camera.position) &&
           corners.some((corner) => frustum.containsPoint(corner));
     },
   };

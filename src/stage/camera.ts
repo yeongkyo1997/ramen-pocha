@@ -7,8 +7,7 @@ type Box = readonly [min: Point, max: Point];
 type Angle = {
   readonly pitch: number;
   readonly fov: number;
-  /** 남는 높이 가운데 담을 곳 위에 두는 몫. 없으면 반이다. */
-  readonly sky?: number;
+  readonly shareAbove?: number;
 };
 
 type ViewSpec = {
@@ -92,7 +91,7 @@ export const views: Record<View, ViewSpec> = {
       ],
     ],
     yaw: -29,
-    tall: { pitch: 13, fov: 35, sky: 0.8 },
+    tall: { pitch: 13, fov: 35, shareAbove: 0.8 },
     wide: { pitch: 13, fov: 35 },
     hidden: [],
   },
@@ -117,7 +116,7 @@ const backward = (yaw: number, pitch: number) => {
 
 export function fitPose(view: View, width: number, height: number): Pose {
   const { frame, yaw, tall, wide } = views[view];
-  const { pitch, fov, sky = 0.5 } = height > width ? tall : wide;
+  const { pitch, fov, shareAbove = 0.5 } = height > width ? tall : wide;
   const back = backward(yaw, pitch);
   const forward = back.clone().negate();
   const right = forward
@@ -158,7 +157,7 @@ export function fitPose(view: View, width: number, height: number): Pose {
   const position = right
     .clone()
     .multiplyScalar(x.at(depth))
-    .addScaledVector(up, y.at(depth, sky))
+    .addScaledVector(up, y.at(depth, shareAbove))
     .addScaledVector(forward, depth);
 
   const center = new Box3()
