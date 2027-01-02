@@ -26,7 +26,7 @@ bun test -t "다음 날"              # 이름으로 테스트 고르기
 
 데이터는 한 방향으로 흐른다. 입력과 밤의 흐른 시간이 `Action`이 되고, `reduce`가 새 `GameState`를 만들고, 화면이 그 상태를 그린다. 이 연결은 `src/main.ts`에만 있다.
 
-- `src/sim`: 게임 규칙. 순수 함수와 읽기 전용 상태만 둔다. 게임의 숫자(돈, 시간, 손님 수)는 `rules.ts`에 모은다. DOM 타입은 `src/sim/tsconfig.json`이, Three.js와 바깥 폴더 import는 `biome.json`이 막는다.
+- `src/sim`: 게임 규칙. 순수 함수와 읽기 전용 상태만 둔다. 게임의 숫자(돈, 시간, 손님 수, 재료 묶음과 레시피)는 `rules.ts`에 모은다. DOM 타입은 `src/sim/tsconfig.json`이, Three.js와 바깥 폴더 import는 `biome.json`이 막는다.
 - `src/stage`: Three.js 3D 화면. 상태를 읽어서 그리기만 한다.
 - `src/ui`: 캔버스 위에 올리는 DOM 화면. 글자와 버튼은 3D가 아니라 여기에 만든다.
 
