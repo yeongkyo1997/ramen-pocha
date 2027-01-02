@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { specialOn } from '../sim/calendar';
 import type { GameState, Phase } from '../sim/game';
 import type { SpecialDay } from '../sim/rules';
 import type { Outfit } from './animals';
 import type { Steam } from './cookware';
-import { createMist, type Ground, seeded } from './street';
+import { createMist, type Ground, painted, seeded } from './street';
 
 export type Weather = 'clear' | 'rain' | 'snow' | 'festival';
 
@@ -26,6 +27,8 @@ type WeatherLook = {
   /** 정면 시점에서 먼 곳이 흐려진다. */
   readonly haze: boolean;
   readonly falls: 'rain' | 'snow' | null;
+  /** 바닥의 색색 불빛과 정면 시점의 등불 줄. */
+  readonly festive: boolean;
 };
 
 const FAIR = {
@@ -36,6 +39,7 @@ const FAIR = {
   steam: 'thin',
   haze: false,
   falls: null,
+  festive: false,
 } as const satisfies WeatherLook;
 
 export const WEATHERS: Readonly<Record<Weather, WeatherLook>> = {
@@ -58,7 +62,7 @@ export const WEATHERS: Readonly<Record<Weather, WeatherLook>> = {
     haze: true,
     falls: 'snow',
   },
-  festival: FAIR,
+  festival: { ...FAIR, festive: true },
 };
 
 const OUTDOORS: Readonly<Record<Phase, boolean>> = {
@@ -192,21 +196,105 @@ function createPrecipitation() {
   return { objects: [rain, rings, snow], rain, rings, snow, pour, flurry };
 }
 
+const FESTIVAL_COLORS = [0xff5a3c, 0xffc14a, 0xff7a9a, 0x5ad0b0] as const;
+const colorAt = (index: number) =>
+  FESTIVAL_COLORS[index % FESTIVAL_COLORS.length] ?? FESTIVAL_COLORS[0];
+
+const STRINGS = [
+  { y: 2.75, z: -1.25, shift: 0 },
+  { y: 3.15, z: -0.95, shift: 2 },
+];
+
+function createLanterns() {
+  const pieces = STRINGS.flatMap(({ y, z, shift }) =>
+    Array.from({ length: 18 }, (_, i) => {
+      const x = (i - 9) * 0.45;
+      const drop = y - 0.22 * Math.sin(((i % 6) / 6) * Math.PI);
+      return [
+        painted(
+          new THREE.BoxGeometry(0.47, 0.012, 0.012).translate(
+            x + 0.22,
+            drop + 0.13,
+            z,
+          ),
+          0x1a1210,
+        ),
+        painted(
+          new THREE.IcosahedronGeometry(0.1, 1)
+            .scale(1, 1.2, 1)
+            .translate(x, drop, z),
+          colorAt(i + shift),
+        ),
+      ];
+    }).flat(),
+  );
+  for (const piece of pieces) piece.deleteAttribute('uv');
+  return new THREE.Mesh(
+    mergeGeometries(pieces),
+    new THREE.MeshBasicMaterial({ vertexColors: true }),
+  );
+}
+
+const TINTS: readonly (readonly [x: number, z: number, radius: number])[] = [
+  [-1.5, 1.5, 0.8],
+  [-0.4, 1.9, 0.9],
+  [0.8, 1.5, 0.8],
+  [1.7, 2.3, 0.9],
+  [-1.9, 0.2, 0.8],
+  [1.8, 0.4, 0.8],
+  [-1, 3, 1],
+  [0.5, 3.2, 1],
+  [2.2, -1, 0.8],
+  [-2, -1.1, 0.8],
+];
+
+// 조명을 더하지 않고 바닥에 얇은 빛 원판을 더해 물들인다.
+function createTints() {
+  const pieces = TINTS.map(([x, z, radius], i) => {
+    const disc = painted(
+      new THREE.PlaneGeometry(radius * 2, radius * 2)
+        .rotateX(-Math.PI / 2)
+        .translate(x, 0.004 + i * 0.0001, z),
+      colorAt(i),
+    );
+    return disc;
+  });
+  return new THREE.Mesh(
+    mergeGeometries(pieces),
+    new THREE.MeshBasicMaterial({
+      map: createMist(),
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    }),
+  );
+}
+
 export function createSky() {
   const precipitation = createPrecipitation();
   const root = new THREE.Group();
-  root.add(...precipitation.objects);
+  const lanterns = createLanterns();
+  const tints = createTints();
+  root.add(...precipitation.objects, lanterns, tints);
+  let festive = false;
   let falls: WeatherLook['falls'] = null;
 
   return {
     root,
-    show(look: WeatherLook) {
+    show(look: WeatherLook, lamps: number) {
       falls = look.falls;
+      festive = look.festive;
+      tints.visible = festive;
+      tints.material.opacity = 0.35 * lamps;
       precipitation.rain.visible = precipitation.rings.visible =
         falls === 'rain';
       precipitation.snow.visible = falls === 'snow';
     },
     applyAfterView(view: Street, ms: number) {
+      // 주방 시점을 가리지 않게 등불 줄은 정면에서만 건다.
+      lanterns.visible = festive && view === 'front';
       if (falls === 'rain') precipitation.pour(view, ms / 1000);
       if (falls === 'snow') precipitation.flurry(view, ms / 1000);
     },

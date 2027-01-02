@@ -363,7 +363,7 @@ export function createStage(
         show(...boilingOf(state, broth), rise, weather.steam);
       running = state !== undefined && isRunning(state);
       if (!running) clock = undefined;
-      sky.show(weather);
+      sky.show(weather, light.lamps);
       falling =
         weather.falls !== null && !(state?.phase === 'service' && !running);
 
