@@ -37,7 +37,6 @@ const freshnessText = (
 ) =>
   `${FRESHNESS_WORD[freshnessOf(quality)]}${isLastNight(qualityTonight, item) ? ' · 오늘까지' : ''}`;
 
-/** 불에 올린 솥은 남은 칸만큼 더 끓은 뒤에 밤을 맞는다. */
 export const brothFreshnessText = (pot: NonNullable<Pot>, slots: number) =>
   freshnessText(
     potQuality(pot),

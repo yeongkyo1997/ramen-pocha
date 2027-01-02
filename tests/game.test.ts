@@ -1607,7 +1607,13 @@ const stocked = (state: GameState): GameState => ({
     cutNegi: 99,
     cutEgg: 99,
   },
-  pot: { servings: 10, boneQuality: 75, simmered: 6, staled: 0, lit: true },
+  pot: {
+    servings: 10,
+    boneQuality: 75,
+    simmered: 6,
+    lostOvernight: 0,
+    lit: true,
+  },
 });
 
 /** 손님을 받지 않고 그날을 마감한다. */
@@ -1778,14 +1784,13 @@ test('12일째에는 다음 날이 없고, 마무리하면 엔딩이며 첫날�
 });
 
 const OPEN: Action = { kind: 'openShop' };
-/** 손님을 받지 않고 밤을 넘긴다. 팔 것이 없으면 열자마자 마감한다. */
-const passNight = (state: GameState) =>
+const closeWithoutGuests = (state: GameState) =>
   closed(run(state, OPEN, { kind: 'stopSeating' }));
 const sleep = (state: GameState) =>
-  passNight(run(state, { kind: 'startNextDay' }));
+  closeWithoutGuests(run(state, { kind: 'startNextDay' }));
 
 test('면과 손질한 토핑과 육수는 밤마다 시들고 40 아래가 되면 버린다', () => {
-  const first = passNight(prepared());
+  const first = closeWithoutGuests(prepared());
   expect(first.quality).toMatchObject({
     noodle: 50,
     negi: 75,
@@ -1814,7 +1819,7 @@ test('면과 손질한 토핑과 육수는 밤마다 시들고 40 아래가 되�
 
 test('손질하지 않은 파와 달걀과 뼈는 며칠이 지나도 그대로다', () => {
   const start = run(newCampaign(SEED), buy({ negi: 1, egg: 1, bone: 1 }));
-  const later = sleep(sleep(passNight(start)));
+  const later = sleep(sleep(closeWithoutGuests(start)));
   expect(later.stock).toMatchObject({ negi: 18, egg: 10, bone: 1 });
   expect(later.quality).toMatchObject({ negi: 75, egg: 75, bone: 75 });
 });
@@ -1853,7 +1858,7 @@ test('품질이 다른 재료는 양에 따라 섞이고 손질한 품질도 따
 
 test('시장 뼈로 한 번 끓인 육수는 밤을 넘긴다', () => {
   const state = run(newCampaign(SEED), buy({ bone: 1 }, 'market'), BOIL);
-  const done = passNight({ ...prep(state), slots: 0 });
+  const done = closeWithoutGuests({ ...prep(state), slots: 0 });
   expect(done.discarded).toEqual([]);
   expect(done.pot).toMatchObject({ servings: 10 });
 });
