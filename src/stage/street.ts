@@ -61,7 +61,7 @@ const 세탁: Sign = {
 };
 const SIGNS = [이발, 철물, 쌀집, 분식, 세탁];
 
-const LEFT_END = -9;
+const STREET_END = 9;
 
 const SIDES: readonly Side[] = [
   {
@@ -440,7 +440,7 @@ const UNITS: {
   },
   door(kit, x, unit, wall) {
     facade(kit, x, unit, wall);
-    kit.box([0.85, 1.9, 0.06], [x - 0.1, 0.95, 0.03], 0x2c3a34);
+    kit.box([0.85, 1.9, 0.06], [x - 0.15, 0.95, 0.03], 0x2c3a34);
     kit.lamp([0.5, 0.5, 0.02], [x - 0.15, 1.45, 0.07], CREAM);
     kit.box([1.1, 0.14, 0.35], [x - 0.15, 0.07, 0.17], 0x5a5a60);
     kit.box([0.6, 0.42, 0.3], [x - 0.8, 0.3, 0.16], 0x9a9c9e);
@@ -468,7 +468,7 @@ const BOTTLES = [0xd0342c, 0x3d8a5a, 0xe0a020, 0x3d6b8f] as const;
 function wires(kit: Kit) {
   const sag = (x: number) => 0.2 * Math.abs(Math.sin((x / 6) * Math.PI));
   for (const height of [3, 3.15, 3.4])
-    for (let x = LEFT_END; x < -LEFT_END; x += 0.5) {
+    for (let x = -STREET_END; x < STREET_END; x += 0.5) {
       const from = height - sag(x);
       const to = height - sag(x + 0.5);
       kit.solid(
@@ -523,14 +523,14 @@ const PROPS: Readonly<Record<Props, (kit: Kit, x: number) => void>> = {
 
 function buildSide({ units, props }: Side) {
   const kit = createKit();
-  let left = LEFT_END;
+  let left = -STREET_END;
   for (const [i, unit] of units.entries()) {
     const wall = WALLS[i % WALLS.length] ?? WALLS[0];
     buildUnit(kit, left + unit.width / 2, unit, wall);
     left += unit.width;
   }
   for (const { kind, x } of props) PROPS[kind](kit, x);
-  kit.box([-2 * LEFT_END, 0.1, 0.9], [0, 0, 0.42], 0x55555c);
+  kit.box([2 * STREET_END, 0.1, 0.9], [0, 0, 0.42], 0x55555c);
   return kit;
 }
 
