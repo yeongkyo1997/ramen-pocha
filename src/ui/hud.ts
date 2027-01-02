@@ -32,6 +32,7 @@ const PHASE_LABEL: Record<Phase, string> = {
   prep: '낮 준비',
   service: '밤 영업',
   closing: '마감 정산',
+  ending: '엔딩',
 };
 
 const GRADE_WORD: Readonly<Record<Grade, string>> = {
@@ -103,7 +104,7 @@ function clockText(minutes: number) {
 const timeOfDay = (state: GameState) => {
   if (state.phase === 'prep')
     return clockText((NOON + PREP_SLOTS - state.slots) * 60);
-  if (state.phase === 'closing') return '';
+  if (state.phase !== 'service') return '';
   const passed = Math.floor((state.night.elapsed / GAME_HOUR_MS) * 6) * 10;
   return clockText(OPENING_HOUR * 60 + passed);
 };
