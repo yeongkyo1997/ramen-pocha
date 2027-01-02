@@ -21,6 +21,7 @@ import {
   PREP_SLOTS,
 } from '../sim/rules';
 import { sellable } from '../sim/stock';
+import { type Gesture, gestureOf } from '../stage/gesture';
 import type { Placement } from '../stage/stage';
 import { createClosing } from './closing';
 import { createConfirm } from './confirm';
@@ -53,6 +54,12 @@ const GRADE_WORD: Readonly<Record<Grade, string>> = {
   good: '좋음',
   best: '최고',
 };
+const SPOKEN: Readonly<Partial<Record<Gesture, string>>> = {
+  poor: '음… 아쉽네요',
+  good: '맛있어요',
+  best: '최고예요!',
+};
+const ANGRY = '그냥 갈래요!';
 const REASON_WORD: Readonly<Record<Reason, string>> = {
   noodleUnder: '면이 덜 익었어요',
   noodleOver: '면이 불었어요',
@@ -76,7 +83,7 @@ const NEWCOMER: Readonly<Record<GuestType, string>> = {
 };
 const NEWCOMER_MS = 12_000;
 
-function seatText(seat: NonNullable<Seat>, bowl: Bowl) {
+function seatText(seat: NonNullable<Seat>, bowl: Bowl, elapsed: number) {
   if (seat.kind === 'waiting')
     return [
       MENU_NAME[seat.guest.menu],
@@ -90,6 +97,7 @@ function seatText(seat: NonNullable<Seat>, bowl: Bowl) {
   const { grade, reason } = seat;
   const tip = tipSum(seat.tip);
   return [
+    SPOKEN[gestureOf(seat, elapsed)],
     GRADE_WORD[grade],
     reason && grade !== 'best' ? REASON_WORD[reason] : '',
     tip ? `팁 ${won(tip)}` : '',
@@ -192,6 +200,12 @@ export function createGameHud(
     (seat) => createSeat(root, () => dispatch({ kind: 'serve', seat })),
   );
 
+  const shouts = [0, 1, 2].map(() => {
+    const node = element('p', 'say', root, ANGRY);
+    node.hidden = true;
+    return node;
+  });
+
   const closing = createClosing(root, dispatch, askRedo, session);
   const ending = createEnding(root, session);
   const prep = createPrepPanel(root, dispatch);
@@ -264,7 +278,8 @@ export function createGameHud(
         reduce(state, { kind: 'serve', seat: index as SeatIndex }) === state;
       node.classList.toggle('eating', seat?.kind === 'eating');
       if (!night || !seat) return;
-      setText(label, seatText(seat, night.kitchen.bowls[index as SeatIndex]));
+      const bowl = night.kitchen.bowls[index as SeatIndex];
+      setText(label, seatText(seat, bowl, night.elapsed));
       patience.hidden = seat.kind !== 'waiting';
       if (seat.kind !== 'waiting') return;
       const left = (seat.leavesAt - night.elapsed) / seat.patience;
@@ -291,6 +306,15 @@ export function createGameHud(
     },
     place(placement: Placement) {
       cooking.place(placement);
+      shouts.forEach((node, index) => {
+        const point = placement.shouts[index];
+        node.hidden = !point;
+        if (!point) return;
+        // 걸어 나가는 손님을 따라가도 말이 화면 밖으로 잘리지 않게 한다
+        const half = node.offsetWidth / 2;
+        const x = Math.min(Math.max(point.x, half), root.clientWidth - half);
+        node.style.translate = `${x}px ${point.y}px`;
+      });
       seats.forEach(({ node }, index) => {
         const point = placement.seats[index];
         if (point) node.style.translate = `${point.x}px ${point.y}px`;

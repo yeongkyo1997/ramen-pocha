@@ -75,6 +75,7 @@ export type ScreenRect = ScreenPoint & {
 
 export type Placement = {
   readonly seats: readonly ScreenPoint[];
+  readonly shouts: readonly ScreenPoint[];
   readonly baskets: readonly ScreenRect[];
   readonly rack: ScreenRect;
   readonly bowls: readonly ScreenRect[];
@@ -190,6 +191,7 @@ export function createStage(
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
+    guests.frame(width > height);
     burners.applyAfterView();
     upgrades.applyAfterView();
     cookware.applyAfterView();
@@ -217,6 +219,7 @@ export function createStage(
     };
     listeners.onDraw({
       seats: guests.headAnchors.map(onScreen),
+      shouts: guests.shouts().map(onScreen),
       baskets: HIT_BOXES.baskets.map(around),
       rack: around(HIT_BOXES.rack),
       bowls: HIT_BOXES.bowls.map(around),
@@ -277,7 +280,7 @@ export function createStage(
       sun.intensity = light.sun;
       pocha.setGlow(light.glow);
       const night = state?.phase === 'service' ? state.night : undefined;
-      guests.show(night?.seats);
+      guests.show(state?.day ?? 0, night);
       const gear = gearOf(state?.owned ?? []);
       cookware.show(night, gear);
       upgrades.show(gear, night?.kitchen, light.glow);

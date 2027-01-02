@@ -122,6 +122,20 @@ body {
   padding-inline: 6px;
 }
 
+#hud .say {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -100%);
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: #fff3df;
+  color: #a3180f;
+  font-size: 14px;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
 .hit,
 .gauges {
   position: absolute;
@@ -131,9 +145,9 @@ body {
 
 #hud .seat {
   width: max-content;
-  padding-block: 4px;
-  font-size: 14px;
-  line-height: 17px;
+  padding-block: 3px;
+  font-size: 12px;
+  line-height: 14px;
   white-space: pre-line;
 }
 
@@ -166,14 +180,18 @@ body {
   background: #fff;
 }
 
-#hud .seat.eating {
-  font-size: 12px;
-  line-height: 15px;
-}
-
 #hud .seat.eating:disabled {
   background: #fff3df;
   color: #23180a;
+}
+
+/* 세로 화면에서는 줄 선 손님의 귀가 쪽지 사이로 보인다 */
+@media (orientation: portrait) {
+  #hud .seat {
+    max-width: 76px;
+    padding-inline: 4px;
+    word-break: keep-all;
+  }
 }
 
 #hud .cooking button.hit {

@@ -1,104 +1,121 @@
 import * as THREE from 'three';
-import type { Seats } from '../sim/game';
-import type { GuestType } from '../sim/rules';
+import type { Night } from '../sim/game';
+import { createAnimals } from './animals';
+import {
+  type Actor,
+  type Cast,
+  LINE,
+  type LinePlace,
+  nextCast,
+  SEAT_SPOTS,
+  walkOf,
+} from './cast';
+import { gestureOf } from './gesture';
+import { type PoseName, poseOf } from './poses';
 
-const SEAT_X = [0.54, 0, -0.54] as const;
-const SEAT_Z = 0.8;
-const COLORS = [0x5b7fa6, 0x7a9a5c, 0xa66a8f] as const;
-const HURRY_YELLOW = 0xf2c230;
-const FOX = 0xd9692b;
+const SIT = 0.5;
+const STAND = 0.62;
+/** 앉은 토끼가 뛰어도 쪽지가 귀를 가리지 않는 높이. 가로 화면은 위가 좁다. */
+const CARD_Y = { tall: 1.71, wide: 1.64 } as const;
+const SHOUT_Y = 1.15;
+const SHOUT_MS = 1_800;
+const LOOK_UP = 0.35;
+
+const LEAVING: Readonly<
+  Record<NonNullable<Actor['mood']>, { still: PoseName; moving: PoseName }>
+> = {
+  fed: { still: 'wait', moving: 'walk' },
+  angry: { still: 'stomp', moving: 'march' },
+  giveup: { still: 'dejected', moving: 'dejected' },
+  quiet: { still: 'wait', moving: 'walk' },
+};
+
+type Floor = Pick<Night, 'elapsed' | 'seats' | 'line'>;
 
 export function createGuests() {
   const root = new THREE.Group();
-  const body = new THREE.CapsuleGeometry(0.15, 0.3, 4, 12);
-  const head = new THREE.SphereGeometry(0.13, 16, 12);
-  const bowl = new THREE.CylinderGeometry(0.11, 0.07, 0.08, 16);
-  const napkin = new THREE.BoxGeometry(0.16, 0.18, 0.02);
-  const skin = new THREE.MeshStandardMaterial({ color: 0xf0c9a0 });
-  const china = new THREE.MeshStandardMaterial({ color: 0xf5efe0 });
-  const fox = new THREE.MeshStandardMaterial({ color: FOX });
+  const spawn = createAnimals();
+  const shown = new Map<number, ReturnType<typeof spawn>>();
+  const headAnchors = SEAT_SPOTS.map(
+    ([x, z]) => new THREE.Vector3(x, CARD_Y.tall, z),
+  );
+  let cast: Cast | null = null;
+  let shouts: THREE.Vector3[] = [];
+  let today = 0;
+  let floor: Floor | undefined;
+  let place: LinePlace = LINE.tall;
 
-  const EARS: Readonly<
-    Record<
-      GuestType,
-      {
-        readonly shape: THREE.BufferGeometry;
-        readonly material: THREE.Material;
-        readonly x: number;
-        readonly y: number;
-      }
-    >
-  > = {
-    normal: {
-      shape: new THREE.SphereGeometry(0.055, 12, 8),
-      material: skin,
-      x: 0.1,
-      y: 1.25,
-    },
-    hurry: {
-      shape: new THREE.CapsuleGeometry(0.035, 0.2, 4, 8),
-      material: china,
-      x: 0.06,
-      y: 1.38,
-    },
-    gourmet: {
-      shape: new THREE.ConeGeometry(0.07, 0.17, 4),
-      material: fox,
-      x: 0.09,
-      y: 1.32,
-    },
-  };
+  function pose(actor: Actor, night: Floor) {
+    const { id, spot, mood, since, animal } = actor;
+    const { elapsed } = night;
+    const guest = shown.get(id) ?? spawn(animal);
+    if (!shown.has(id)) {
+      shown.set(id, guest);
+      root.add(guest.mesh);
+    }
+    const { x, z, heading, rest } = walkOf(actor, elapsed);
+    const moving = heading !== null && elapsed - since > actor.delay;
+    const entry =
+      spot.row === 'seat' ? night.seats[spot.index] : night.line[spot.index];
+    let name: PoseName = 'walk';
+    if (mood) name = LEAVING[mood][moving ? 'moving' : 'still'];
+    else if (!moving && entry) name = gestureOf(entry, elapsed);
+    const a = elapsed / 1000 + id * 1.7;
+    const p = poseOf(name, a);
 
-  const seats = SEAT_X.map((x, index) => {
-    const guest = new THREE.Group();
-    const coat = new THREE.MeshStandardMaterial();
-    const torso = new THREE.Mesh(body, coat);
-    torso.position.y = 0.75;
-    const face = new THREE.Mesh(head, skin);
-    face.position.y = 1.15;
-    const ears = [-1, 1].map((side) => {
-      const ear = new THREE.Mesh();
-      guest.add(ear);
-      return { ear, side };
-    });
-    const bib = new THREE.Mesh(napkin, china);
-    bib.position.set(0, 0.86, -0.16);
-    guest.add(torso, face, bib);
-    guest.position.set(x, 0, SEAT_Z);
+    let height = STAND;
+    if (!mood && spot.row === 'seat')
+      height = THREE.MathUtils.lerp(SIT, STAND, Math.min(rest / 0.2, 1));
+    else if (!mood && !moving) height = place.y;
+    const { mesh, bones, ears } = guest;
+    mesh.position.set(x, height, z);
+    mesh.rotation.y = moving ? Math.atan2(-heading[0], -heading[1]) : 0;
+    bones.torso.position.y = p.y;
+    bones.torso.rotation.set(p.lean, 0, p.roll);
+    bones.head.rotation.set(p.nod + LOOK_UP * p.look, p.shake, p.cock);
+    bones.armL.rotation.set(p.armL, 0, p.splay);
+    bones.armR.rotation.set(p.armR, 0, -p.splay);
+    const droop = p.ears * ears.droop;
+    bones.earL.rotation.z = -ears.tilt - droop;
+    bones.earR.rotation.z = ears.tilt + droop;
+    bones.bowl.scale.setScalar(p.bowl ? 1 : 0);
+    bones.sticks.scale.setScalar(p.sticks ? 1 : 0);
 
-    const served = new THREE.Mesh(bowl, china);
-    served.position.set(x, 0.99, 0.52);
-    root.add(guest, served);
+    if (mood === 'angry' && elapsed - since < SHOUT_MS)
+      shouts.push(new THREE.Vector3(x, height + SHOUT_Y, z));
+  }
 
-    const dress = (type: GuestType) => {
-      const look = EARS[type];
-      for (const { ear, side } of ears) {
-        ear.geometry = look.shape;
-        ear.material = look.material;
-        ear.position.set(side * look.x, look.y, 0);
-      }
-      coat.color.set(
-        type === 'hurry'
-          ? HURRY_YELLOW
-          : type === 'gourmet'
-            ? FOX
-            : (COLORS[index] ?? 0),
-      );
-      bib.visible = type === 'gourmet';
-    };
-    return { guest, served, dress };
-  });
+  function update() {
+    cast = floor ? nextCast(cast, today, floor, place) : null;
+    shouts = [];
+    const here = new Set(cast?.map(({ id }) => id));
+    for (const [id, { mesh }] of shown) {
+      if (here.has(id)) continue;
+      mesh.skeleton.dispose();
+      mesh.removeFromParent();
+      shown.delete(id);
+    }
+    if (floor) for (const actor of cast ?? []) pose(actor, floor);
+  }
 
   return {
     root,
-    show(next: Seats | undefined) {
-      seats.forEach(({ guest, served, dress }, index) => {
-        const seat = next?.[index];
-        guest.visible = Boolean(seat);
-        served.visible = seat?.kind === 'eating';
-        if (seat) dress(seat.guest.type);
-      });
+    show(day: number, night: Floor | undefined) {
+      today = day;
+      floor = night;
+      update();
     },
-    headAnchors: SEAT_X.map((x) => new THREE.Vector3(x, 1.5, SEAT_Z)),
+    /** 화면 방향이 바뀌면 걷지 않고 새 자리에 다시 세운다. */
+    frame(wide: boolean) {
+      const next = wide ? LINE.wide : LINE.tall;
+      if (next === place) return;
+      place = next;
+      for (const anchor of headAnchors)
+        anchor.y = wide ? CARD_Y.wide : CARD_Y.tall;
+      cast = null;
+      update();
+    },
+    shouts: () => shouts,
+    headAnchors,
   };
 }
