@@ -453,6 +453,70 @@ body {
   color: #ff8a7a;
 }
 
+#hud .closing .coming {
+  font-size: 22px;
+}
+
+#hud .closing .about {
+  min-height: 2.8em;
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-line;
+  word-break: keep-all;
+}
+
+.shop {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#hud .shop .cell {
+  display: grid;
+  align-content: center;
+  padding: 3px 6px;
+  border: 2px solid transparent;
+  background: #2b2e3f;
+  font-size: 14px;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.cell small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#hud .shop .cell[aria-pressed="true"] {
+  border-color: #ffd36b;
+  background: #e8591c;
+}
+
+#hud .shop .cell.dim {
+  color: #8a8d99;
+}
+
+#hud .shop .cell.owned {
+  border-color: #4a4a55;
+  background: transparent;
+  color: #ffd36b;
+}
+
+.menus {
+  display: grid;
+  gap: 4px;
+}
+
+/* 내일 장은 열 칸이 스크롤 없이 보이도록 위로 늘어난다 */
+@media (orientation: portrait) {
+  .closing.shopping {
+    height: auto;
+    max-height: 88%;
+  }
+}
+
 .closing-foot {
   display: flex;
   gap: 8px;
@@ -834,6 +898,10 @@ body {
 
 #hud .debt {
   white-space: pre-line;
+}
+
+#hud .closing .debt {
+  font-size: 14px;
 }
 
 #hud button.ending-scene {

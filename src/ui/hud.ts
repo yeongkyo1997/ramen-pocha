@@ -2,7 +2,6 @@ import type { Ending } from '../sim/debt';
 import {
   type Action,
   type GameState,
-  type Night,
   type Phase,
   reduce,
   type Seat,
@@ -10,6 +9,7 @@ import {
 } from '../sim/game';
 import type { Grade, Reason } from '../sim/grade';
 import type { Request } from '../sim/guests';
+import { servingsLeft } from '../sim/kitchen';
 import {
   GAME_HOUR_MS,
   GUESTS,
@@ -18,7 +18,6 @@ import {
   nightMs,
   OPENING_HOUR,
   PREP_SLOTS,
-  type Topping,
 } from '../sim/rules';
 import { sellable } from '../sim/stock';
 import type { Placement } from '../stage/stage';
@@ -29,6 +28,7 @@ import { createCuttingBoard } from './cutting';
 import { button, element, setText, tapButton, won } from './dom';
 import { createEnding } from './ending';
 import { createLedger, createNote } from './ledger';
+import { MENU_NAME, TOPPING_NAME } from './names';
 import { createPrepPanel } from './prep';
 
 export type Session = {
@@ -62,11 +62,6 @@ const REASON_WORD: Readonly<Record<Reason, string>> = {
   topping: '토핑이 달라요',
 };
 
-const TOPPING_NAME: Readonly<Record<Topping, string>> = {
-  negi: '파',
-  egg: '달걀',
-};
-
 const requestText = (request: Request) =>
   request
     ? `${TOPPING_NAME[request.topping]} ${request.kind === 'extra' ? '추가' : '빼고'}`
@@ -82,7 +77,10 @@ const NEWCOMER_MS = 12_000;
 
 function seatText(seat: NonNullable<Seat>) {
   if (seat.kind === 'waiting')
-    return ['라멘 내기', requestText(seat.guest.request)]
+    return [
+      `${MENU_NAME[seat.guest.menu]} 내기`,
+      requestText(seat.guest.request),
+    ]
       .filter(Boolean)
       .join('\n');
   const { grade, reason } = seat;
@@ -121,14 +119,22 @@ const timeOfDay = (state: GameState) => {
   return clockText(OPENING_HOUR * 60 + passed);
 };
 
-function notice(day: number, night: Night) {
-  if (night.soldOut) return '간장 라멘 품절 · 마지막 주문';
+function notice(state: Extract<GameState, { phase: 'service' }>) {
+  const { day, night, stock, pot, menus } = state;
+  const out = menus.filter(
+    (menu) => servingsLeft({ ...night, stock, pot }, menu) === 0,
+  );
+  const named = (list: typeof menus) =>
+    list.map((menu) => MENU_NAME[menu]).join(', ');
+  if (night.soldOut)
+    return `${menus.length > 1 ? '모든 메뉴' : named(menus)} 품절 · 마지막 주문`;
   if (night.lastCall) return '마지막 주문 · 새 손님을 받지 않아요';
   const newcomer = Object.entries(GUESTS).find(
     ([, guest]) => guest.firstDay === day,
   )?.[0] as GuestType | undefined;
   if (newcomer && night.elapsed < NEWCOMER_MS && NEWCOMER[newcomer])
     return NEWCOMER[newcomer];
+  if (out.length) return `${named(out)} 품절`;
   return night.elapsed >= nightMs(day) - GAME_HOUR_MS
     ? '마감 1시간 전이에요'
     : '';
@@ -245,7 +251,7 @@ export function createGameHud(
     stop.hidden = !night || night.lastCall;
     pause.hidden = !night;
 
-    setText(warning, night ? notice(state.day, night) : '');
+    setText(warning, state.phase === 'service' ? notice(state) : '');
     warning.hidden = !warning.textContent;
 
     queue.hidden = !night?.line.length;

@@ -8,11 +8,13 @@ import {
   BUNDLES,
   DEPOSIT,
   type Ingredient,
+  MENU_IDS,
   MENUS,
   type Perishable,
   SUPPLIERS,
   type SupplierId,
 } from '../sim/rules';
+import { ownedMenus } from '../sim/shop';
 import {
   bundlePrice,
   creditOrder,
@@ -23,6 +25,7 @@ import {
   suggestOrder,
 } from '../sim/stock';
 import { button, element, setText, won } from './dom';
+import { MENU_NAME, TOPPING_NAME } from './names';
 
 const FRESHNESS_WORD: Readonly<Record<Freshness, string>> = {
   fresh: '싱싱함',
@@ -139,6 +142,17 @@ export function createLedger(
   const creditBox = element('div', 'credit', sheet);
   button('외상 받기', () => dispatch({ kind: 'takeCredit' }), creditBox);
   const creditNote = element('p', '', creditBox);
+  const menuBox = element('div', 'menus', sheet);
+  element('p', '', menuBox, '오늘의 메뉴 · 하나는 켜 둬요');
+  const menuButtons = element('div', 'suppliers', menuBox);
+  const menuToggles = MENU_IDS.map((menu) => {
+    const node = button(
+      MENU_NAME[menu],
+      () => dispatch({ kind: 'toggleMenu', menu }),
+      menuButtons,
+    );
+    return { menu, node };
+  });
   const tabs = element('div', 'suppliers', sheet);
   const market = element('p', 'supplier-note', sheet);
   const rows = element('div', 'rows', sheet);
@@ -221,6 +235,7 @@ export function createLedger(
       state.money,
       state.stock,
       state.pot,
+      state.menus,
     ]);
     if (key !== filledFor) {
       filledFor = key;
@@ -230,6 +245,14 @@ export function createLedger(
     }
     money = state.money;
     setText(debt, debtText(state));
+    const owned = ownedMenus(state.owned);
+    menuBox.hidden = owned.length < 2;
+    for (const { menu, node } of menuToggles) {
+      const on = state.menus.includes(menu);
+      node.hidden = !owned.includes(menu);
+      node.classList.toggle('ghost', !on);
+      node.setAttribute('aria-pressed', String(on));
+    }
     setText(title, `예상 손님 ${guestsPerNight(state)}명 · ${won(money)}`);
     for (const { id, tab } of suppliers) {
       tab.classList.toggle('ghost', id !== from);
@@ -267,7 +290,13 @@ export function createNote(root: HTMLElement) {
       setText(debt, debtText(state, { deposit: false }));
       setText(
         bowls,
-        `라멘 ${servingsLeft({ ...night, stock, pot: state.pot }, 'soy')}그릇 · 파 ${MENUS.soy.toppings.negi} 달걀 ${MENUS.soy.toppings.egg}씩`,
+        state.menus
+          .map((menu) => {
+            const { negi, egg } = MENUS[menu].toppings;
+            const count = servingsLeft({ ...night, stock, pot }, menu);
+            return `${MENU_NAME[menu]} ${count}그릇 · ${TOPPING_NAME.negi} ${negi} ${TOPPING_NAME.egg} ${egg}씩`;
+          })
+          .join('\n'),
       );
       setText(
         left,
