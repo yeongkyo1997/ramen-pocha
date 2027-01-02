@@ -42,6 +42,15 @@ export const NO_ORDER: Order = {
   bone: 0,
 };
 
+/** 손질 한 번에 만드는 개수. */
+export const cutCount = (
+  {
+    stock,
+    owned,
+  }: { readonly stock: Stock; readonly owned: readonly ShopId[] },
+  item: Topping,
+) => Math.min(stock[item], BUNDLES[item].amount * gearOf(owned).cutBundles);
+
 export const sellable = ({
   stock,
   pots,
