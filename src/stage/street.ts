@@ -5,8 +5,7 @@ export type Ground = 'plain' | 'wet' | 'snowy';
 
 export type StreetLook = {
   readonly lamps: number;
-  /** 웅덩이에 비친 빛의 세기. */
-  readonly mirror: number;
+  readonly puddleReflection: number;
   readonly puddles: boolean;
 };
 
@@ -238,8 +237,7 @@ function createCobbles() {
   return map;
 }
 
-// 눈이 덜 쌓이는 포차 언저리.
-const SHELTERED = { x: 1.5, from: -0.9, to: 1.6 };
+const THIN_SNOW_AREA = { x: 1.5, from: -0.9, to: 1.6 };
 const SNOW_SPAN_M = 16;
 
 function createSnowCover() {
@@ -250,9 +248,11 @@ function createSnowCover() {
   for (let i = 0; i < 1500; i++) {
     const x = (noise() - 0.5) * SNOW_SPAN_M;
     const z = (noise() - 0.5) * SNOW_SPAN_M;
-    const sheltered =
-      Math.abs(x) < SHELTERED.x && z > SHELTERED.from && z < SHELTERED.to;
-    if (sheltered && noise() < 0.93) continue;
+    const thinSnow =
+      Math.abs(x) < THIN_SNOW_AREA.x &&
+      z > THIN_SNOW_AREA.from &&
+      z < THIN_SNOW_AREA.to;
+    if (thinSnow && noise() < 0.93) continue;
     const cx = (x + SNOW_SPAN_M / 2) * perMeter;
     const cy = (z + SNOW_SPAN_M / 2) * perMeter;
     const r = (0.23 + noise() * 0.55) * perMeter;
@@ -624,9 +624,7 @@ export function createStreet() {
     map: createAtlas(),
     vertexColors: true,
   });
-  // 더하기로 섞는 빛줄기에 안개가 끼면 하늘빛이 덧칠된다.
   const streak = new THREE.MeshBasicMaterial({
-    fog: false,
     map: createMist(),
     vertexColors: true,
     transparent: true,
@@ -681,7 +679,7 @@ export function createStreet() {
 
   return {
     root,
-    show({ lamps, mirror, puddles }: StreetLook, cover: Ground) {
+    show({ lamps, puddleReflection, puddles }: StreetLook, cover: Ground) {
       const { alphaMap, color, roughness, ...under } = grounds[cover];
       const wet = under.puddles(puddles);
       ground.material.alphaMap = alphaMap;
@@ -689,7 +687,7 @@ export function createStreet() {
       ground.material.roughness = roughness;
       snow.visible = cover === 'snowy';
       glow.color.setScalar(lamps);
-      streak.color.setScalar(mirror);
+      streak.color.setScalar(puddleReflection);
       for (const { reflection } of sides) reflection.visible = wet;
       if (ground.material.transparent !== wet) {
         ground.material.transparent = wet;

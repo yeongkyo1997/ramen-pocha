@@ -37,7 +37,7 @@ const lighting: Record<Scene, Light> = {
     sun: 0.25,
     glow: 1,
     lamps: 1,
-    mirror: 1,
+    puddleReflection: 1,
     puddles: true,
   },
   prep: {
@@ -47,7 +47,7 @@ const lighting: Record<Scene, Light> = {
     sun: 2.4,
     glow: 0,
     lamps: 0.6,
-    mirror: 0.1,
+    puddleReflection: 0.1,
     puddles: false,
   },
   service: {
@@ -57,7 +57,7 @@ const lighting: Record<Scene, Light> = {
     sun: 0.25,
     glow: 1,
     lamps: 1,
-    mirror: 1,
+    puddleReflection: 1,
     puddles: true,
   },
   closing: {
@@ -67,7 +67,7 @@ const lighting: Record<Scene, Light> = {
     sun: 0.15,
     glow: 0.35,
     lamps: 0.4,
-    mirror: 0.4,
+    puddleReflection: 0.4,
     puddles: true,
   },
   ending: {
@@ -77,7 +77,7 @@ const lighting: Record<Scene, Light> = {
     sun: 0.15,
     glow: 0.35,
     lamps: 0.4,
-    mirror: 0.4,
+    puddleReflection: 0.4,
     puddles: true,
   },
 };
@@ -202,8 +202,7 @@ export function createStage(
   let frame = 0;
   let last: number | undefined;
   let running = false;
-  let falling = false;
-  // 비와 눈의 시계. 밤을 멈추면 함께 멈춘다.
+  let precipitating = false;
   let weatherMs = 0;
   let clock: number | undefined;
   let carry = 0;
@@ -249,7 +248,7 @@ export function createStage(
       THREE.MathUtils.smoothstep(zoom, 0, 1),
     );
     applyPose(camera, pose, openWidth / openHeight);
-    const hazy = weather.haze && blend < 0.5;
+    const hazy = weather.frontHaze && blend < 0.5;
     fog.near = hazy ? pose.distance + HAZE_M.from : NO_FOG;
     fog.far = hazy ? pose.distance + HAZE_M.to : NO_FOG + 1;
     camera.setViewOffset(openWidth, openHeight, 0, 0, width, height);
@@ -323,12 +322,12 @@ export function createStage(
     frame = 0;
     const step = last === undefined ? 0 : Math.min(now - last, 100);
     advance(step);
-    if (falling) weatherMs += step;
+    if (precipitating) weatherMs += step;
     keepTime(now);
     draw();
     const moving = legs.length > 0 || zoom !== zoomTo || room !== roomTo;
-    last = moving || falling ? now : undefined;
-    if (moving || running || falling) wake();
+    last = moving || precipitating ? now : undefined;
+    if (moving || running || precipitating) wake();
   }
 
   function resize() {
@@ -347,8 +346,8 @@ export function createStage(
       const light = lighting[scene];
       weather = WEATHERS[weatherOf(state)];
       background.set(light.sky);
-      if (weather.overcast)
-        background.lerp(clouds.set(weather.overcast[light.time]), OVERCAST);
+      if (weather.cloudColor)
+        background.lerp(clouds.set(weather.cloudColor[light.time]), OVERCAST);
       fog.color.copy(background);
       ambient.intensity = light.ambient;
       sun.intensity = light.sun * weather.sun;
@@ -369,8 +368,8 @@ export function createStage(
       running = state !== undefined && isRunning(state);
       if (!running) clock = undefined;
       effects.show(weather, light.lamps);
-      falling =
-        weather.falls !== null && !(state?.phase === 'service' && !running);
+      const nightPaused = state?.phase === 'service' && !running;
+      precipitating = weather.falls !== null && !nightPaused;
 
       const to = BLEND[sceneView[scene]];
       roomTo = FIT_BESIDE_PANEL[scene] ? 1 : 0;

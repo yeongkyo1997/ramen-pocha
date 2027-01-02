@@ -37,7 +37,12 @@ const tube = (top: number, bottom: number, h: number) => () =>
 
 const torus = (radius: number, thick: number) => () =>
   new THREE.TorusGeometry(radius, thick, 6, 14);
-const forward = ([x, y, z]: Vec, by: number): Vec => [x, y, z - by];
+const pushTorsoPiecesForward = (pieces: readonly Part[], by: number) =>
+  pieces.map((piece): Part => {
+    if (piece.bone !== 'torso') return piece;
+    const [x, y, z] = piece.at;
+    return { ...piece, at: [x, y, z - by] };
+  });
 
 const part = (
   bone: BoneName,
@@ -235,24 +240,20 @@ export type Outfit = 'none' | 'raincoat' | 'scarf';
 
 const TEAL = 0x4fb3c8;
 const RED = 0xc9302c;
-// 토끼는 노란 옷으로 알아보므로 우비도 노랗다.
-const RAINCOAT: Partial<Record<Animal, number>> = { rabbit: 0xffc814 };
+const RAINCOAT_COLOR_OVERRIDES: Partial<Record<Animal, number>> = {
+  rabbit: 0xffc814,
+};
 
 const OUTFITS: Readonly<Record<Outfit, (look: Look, animal: Animal) => Look>> =
   {
     none: (look) => look,
     raincoat: (look, animal) => {
-      const color = RAINCOAT[animal] ?? TEAL;
+      const color = RAINCOAT_COLOR_OVERRIDES[animal] ?? TEAL;
       return {
         ...look,
         cloth: color,
         face: [
-          // 여우의 냅킨은 우비 앞으로 내민다.
-          ...look.face.map((piece) =>
-            piece.bone === 'torso'
-              ? { ...piece, at: forward(piece.at, 0.06) }
-              : piece,
-          ),
+          ...pushTorsoPiecesForward(look.face, 0.06),
           part('torso', tube(0.1, 0.22, 0.4), color, [0, 0.37, 0]),
         ],
       };
