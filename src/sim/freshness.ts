@@ -52,7 +52,10 @@ export function passNight(stock: Stock, quality: Quality, pot: Pot) {
     discarded.push({ item, amount: stock[item] });
     left[item] = 0;
   }
-  let soup = pot && { ...pot, staled: pot.staled + NIGHT_LOSS.broth };
+  let soup = pot && {
+    ...pot,
+    lostOvernight: pot.lostOvernight + NIGHT_LOSS.broth,
+  };
   if (soup && potQuality(soup) < DISCARD_BELOW) {
     discarded.push({ item: 'broth', amount: soup.servings });
     soup = null;

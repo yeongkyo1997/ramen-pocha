@@ -716,6 +716,7 @@ body {
 .info {
   display: grid;
   font-size: 14px;
+  word-break: keep-all;
 }
 
 .stepper {

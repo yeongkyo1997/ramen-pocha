@@ -6,8 +6,7 @@ export type Pot = {
   readonly servings: number;
   readonly boneQuality: number;
   readonly simmered: number;
-  /** 밤을 넘기며 내려간 품질 */
-  readonly staled: number;
+  readonly lostOvernight: number;
   readonly lit: boolean;
 } | null;
 
@@ -15,7 +14,7 @@ export const newPot = (lit: boolean, boneQuality: number): Pot => ({
   servings: POT_SERVINGS,
   boneQuality,
   simmered: 1,
-  staled: 0,
+  lostOvernight: 0,
   lit,
 });
 
@@ -27,7 +26,9 @@ export const simmer = (pot: Pot, slots: number): Pot =>
 export const strength = (simmered: number) => SIMMER[simmered - 1] ?? 1;
 
 export const potQuality = (pot: NonNullable<Pot>) =>
-  withoutFloatError(pot.boneQuality * strength(pot.simmered) - pot.staled);
+  withoutFloatError(
+    pot.boneQuality * strength(pot.simmered) - pot.lostOvernight,
+  );
 
 export const ladle = (pot: Pot): Pot =>
   pot && pot.servings > 1 ? { ...pot, servings: pot.servings - 1 } : null;
