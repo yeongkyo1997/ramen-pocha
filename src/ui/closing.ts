@@ -255,12 +255,14 @@ function createReputationPage(parent: HTMLElement, saves: () => boolean) {
 export function createClosing(
   root: HTMLElement,
   dispatch: (action: Action) => void,
+  redoDay: () => void,
   { signal, saves }: Session,
 ) {
   const sheet = element('section', 'closing', root);
   sheet.setAttribute('aria-label', '마감 정산');
   sheet.hidden = true;
   const body = element('div', 'closing-body', sheet);
+  button('오늘을 처음부터', redoDay, sheet, 'ghost redo');
   const money = createMoneyPage(body);
   const reputation = createReputationPage(body, saves);
   const tomorrow = element('div', '', body);
