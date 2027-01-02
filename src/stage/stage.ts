@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { type GameState, isRunning, type Phase } from '../sim/game';
-import type { Topping } from '../sim/rules';
+import { SIMMER, type Topping } from '../sim/rules';
 import { applyPose, fitPose, mixPose, type View, views } from './camera';
-import { type Box, createCookware, HIT_BOXES } from './cookware';
+import { type Box, createBoiling, createCookware, HIT_BOXES } from './cookware';
 import { createGuests } from './guests';
 import type { Pocha } from './pocha';
 
@@ -61,6 +61,14 @@ type Listeners = {
   onDraw(placement: Placement): void;
 };
 
+function boilingOf(state: GameState): [level: number, ms: number] {
+  if (state.phase === 'closing') return [0, 0];
+  if (state.phase === 'prep')
+    return [state.pot?.lit ? state.pot.simmered : 0, 0];
+  const { reboil, elapsed } = state.night;
+  return [reboil ? SIMMER.length : (state.pot?.simmered ?? 0), elapsed];
+}
+
 export function createStage(
   canvas: HTMLCanvasElement,
   pocha: Pocha,
@@ -85,7 +93,9 @@ export function createStage(
   ground.rotation.x = -Math.PI / 2;
   const guests = createGuests();
   const cookware = createCookware(pocha.root);
+  const boiling = createBoiling();
   scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
+  scene.add(boiling.root);
 
   let shown: Phase | undefined;
   let blend = 0;
@@ -211,6 +221,7 @@ export function createStage(
       pocha.setGlow(light.glow);
       guests.show(state.phase === 'service' ? state.night.seats : undefined);
       cookware.show(state.phase === 'service' ? state.night : undefined);
+      boiling.show(...boilingOf(state));
       running = isRunning(state);
       if (!running) clock = undefined;
 
