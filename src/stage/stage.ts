@@ -44,7 +44,6 @@ export type ScreenRect = ScreenPoint & {
   readonly height: number;
 };
 
-/** 3D 물건이 화면에서 있는 곳. 버튼을 그 위에 놓는다. */
 export type Placement = {
   readonly seats: readonly ScreenPoint[];
   readonly baskets: readonly ScreenRect[];
@@ -120,7 +119,7 @@ export function createStage(
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
-    cookware.apply();
+    cookware.applyAfterView();
     renderer.render(scene, camera);
 
     const onScreen = (point: THREE.Vector3): ScreenPoint => {

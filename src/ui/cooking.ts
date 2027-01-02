@@ -7,7 +7,7 @@ import {
 import {
   BASKET_INDEXES,
   type BasketIndex,
-  brothNow,
+  brothIncludingPour,
   brothVerdict,
   cookedMs,
   type Kitchen,
@@ -60,7 +60,6 @@ function wordFor(kitchen: Kitchen, { part, seat }: NonNullable<Said>) {
     : `${NOODLE_WORD[boiled]} · ${WATER_WORD[water]}`;
 }
 
-/** 누르는 순간과 떼는 순간만 보낸다. 손가락, 마우스, Space와 Enter가 같다. */
 function holdButton(
   parent: HTMLElement,
   name: string,
@@ -208,7 +207,7 @@ export function createCooking(
         boil(
           basket
             ? cookedMs({
-                boiledMs: elapsed - basket.since - drainMs,
+                boiledMs: elapsed - basket.droppedAt - drainMs,
                 drainMs,
               })
             : 0,
@@ -220,7 +219,7 @@ export function createCooking(
       bowls.forEach(({ node, broth }, index) => {
         const seat = index as SeatIndex;
         node.setAttribute('aria-pressed', String(selected === seat));
-        broth(brothNow(kitchen, seat, elapsed));
+        broth(brothIncludingPour(kitchen, seat, elapsed));
       });
       empty.disabled =
         selected === null ||

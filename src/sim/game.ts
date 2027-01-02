@@ -4,10 +4,10 @@ import {
   EMPTY_KITCHEN,
   emptyBowl,
   type Kitchen,
-  letGo,
   pressBasket,
   pressPot,
   releaseBasket,
+  releaseOnPause,
   releasePot,
   type Station,
   selectBowl,
@@ -118,23 +118,25 @@ export function reduce(state: GameState, action: Action): GameState {
         : state;
     case 'pressBasket':
       return isRunning(state)
-        ? cook(state, (at, now) => pressBasket(at, action.basket, now))
+        ? cookAndSettle(state, (at, now) => pressBasket(at, action.basket, now))
         : state;
     case 'releaseBasket':
       return isRunning(state)
-        ? cook(state, (at, now) => releaseBasket(at, action.basket, now))
+        ? cookAndSettle(state, (at, now) =>
+            releaseBasket(at, action.basket, now),
+          )
         : state;
     case 'pressPot':
-      return isRunning(state) ? cook(state, pressPot) : state;
+      return isRunning(state) ? cookAndSettle(state, pressPot) : state;
     case 'releasePot':
-      return isRunning(state) ? cook(state, releasePot) : state;
+      return isRunning(state) ? cookAndSettle(state, releasePot) : state;
     case 'selectBowl':
       return isRunning(state)
-        ? cook(state, (at) => selectBowl(at, action.seat))
+        ? cookAndSettle(state, (at) => selectBowl(at, action.seat))
         : state;
     case 'emptyBowl':
       return isRunning(state)
-        ? cook(state, (at) => emptyBowl(at, action.seat))
+        ? cookAndSettle(state, (at) => emptyBowl(at, action.seat))
         : state;
     case 'serve':
       return isRunning(state) ? serve(state, action.seat) : state;
@@ -315,8 +317,7 @@ function arrive(night: Night): Night {
   return { ...night, arrivals, seats, kitchen };
 }
 
-/** 조리 조작을 적용하고, 더 낼 라멘이 없게 되면 품절로 처리한다. */
-function cook(
+function cookAndSettle(
   state: Service,
   change: (station: Station, now: number) => Station,
 ): GameState {
@@ -336,7 +337,7 @@ const settle = (state: Service, night: Night): GameState =>
     : closeIfEmpty(state, soldOut(night));
 
 function pause(state: Service): GameState {
-  const next = cook(state, letGo);
+  const next = cookAndSettle(state, releaseOnPause);
   return next.phase === 'service'
     ? { ...next, night: { ...next.night, paused: true } }
     : next;
@@ -374,7 +375,6 @@ function serve(state: Service, index: SeatIndex): GameState {
   );
 }
 
-/** 가장 먼저 떠날, 기다리는 손님의 자리. */
 function mostUrgent(seats: Seats): SeatIndex | null {
   let found: SeatIndex | null = null;
   let least = Number.POSITIVE_INFINITY;

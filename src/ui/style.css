@@ -150,9 +150,8 @@ body {
   text-shadow: 0 1px 3px #000;
 }
 
-/* 아래 끝이 물건의 위 끝에 닿는다. */
 .gauges.above {
-  margin-top: -24px;
+  transform: translateY(-100%);
 }
 
 .gauge {

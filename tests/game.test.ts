@@ -44,8 +44,7 @@ function night(state: GameState) {
   return state.night;
 }
 
-// 손님 둘까지 한꺼번에 삶고, 알맞은 때에 떼어 내는 플레이어.
-function cookStep(state: GameState): [GameState, number] {
+function autoCook(state: GameState): [GameState, number] {
   if (state.phase !== 'service') return [state, 0];
   const { elapsed, seats, kitchen } = state.night;
   const { hold, baskets, bowls } = kitchen;
@@ -72,7 +71,7 @@ function cookStep(state: GameState): [GameState, number] {
     const at = run(state, { kind: 'selectBowl', seat });
     if (bowls[seat].brothMs === 0) return [run(at, { kind: 'pressPot' }), 0];
     const done = baskets.findIndex(
-      (basket) => basket && elapsed - basket.since >= 11_000,
+      (basket) => basket && elapsed - basket.droppedAt >= 11_000,
     ) as BasketIndex | -1;
     if (!bowls[seat].noodle && done !== -1)
       return [run(at, { kind: 'pressBasket', basket: done }), 0];
@@ -87,7 +86,7 @@ function serveAll(start: GameState) {
   while (state.phase === 'service') {
     state = reduce(state, tick(100));
     ms += 100;
-    const [next, count] = cookStep(state);
+    const [next, count] = autoCook(state);
     state = next;
     served += count;
   }
@@ -291,7 +290,6 @@ test('같은 시간을 다르게 쪼개 보내도 결과가 같다', () => {
         now += ms;
       }
       history.push(state);
-      // 누른 채로 다음 시점까지 가면서 삶기와 붓기를 이어 간다.
       for (const seat of SEATS) state = reduce(state, serve(seat));
       state = run(state, drop(0), STOP_POUR, lift(0), drop(0), POUR);
     }
