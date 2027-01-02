@@ -51,6 +51,11 @@ export const DELEGATE_LEAST = 70;
 export const DELEGATE_SHARE = 0.9;
 
 export const TIP_BEST = 1_500;
+export const TIP_FAST = 1_000;
+export const EXTRA_PRICE: Readonly<Record<Topping, number>> = {
+  negi: 500,
+  egg: 1_000,
+};
 
 export const INGREDIENT_QUALITY = 75;
 export const SKILL_SHARE = 0.6;
@@ -67,7 +72,40 @@ export const WRONG_TOPPING_LOSS = 0.5;
 export const GAME_HOUR_MS = 40_000;
 export const OPENING_HOUR = 18;
 
-export const PATIENCE_MS = 45_000;
+export type GuestType = 'normal' | 'hurry' | 'gourmet';
+
+export const GUESTS: Readonly<
+  Record<
+    GuestType,
+    {
+      readonly patienceMs: number;
+      readonly firstDay: number;
+      readonly bestTipTimes: number;
+      readonly fastTipTimes: number;
+    }
+  >
+> = {
+  normal: {
+    patienceMs: 45_000,
+    firstDay: 1,
+    bestTipTimes: 1,
+    fastTipTimes: 1,
+  },
+  hurry: { patienceMs: 35_000, firstDay: 2, bestTipTimes: 1, fastTipTimes: 2 },
+  gourmet: {
+    patienceMs: 60_000,
+    firstDay: 4,
+    bestTipTimes: 2,
+    fastTipTimes: 1,
+  },
+};
+export const HURRY_SHARE = 0.2;
+export const GOURMET_SHARE = 0.1;
+export const REQUEST_FIRST_DAY = 2;
+export const WITHOUT_SHARE = 0.1;
+export const EXTRA_SHARE = 0.15;
+export const LINE_LENGTH = 2;
+export const LINE_MS = 30_000;
 export const EATING_MS = 5_000;
 
 export const NOODLE_GOOD_MS = [10_000, 13_000] as const;

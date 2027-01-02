@@ -6,6 +6,7 @@ import {
   reduce,
   type SeatIndex,
 } from '../src/sim/game';
+import { type Guest, orderOf } from '../src/sim/guests';
 import {
   type BasketIndex,
   brothVerdict,
@@ -14,7 +15,7 @@ import {
   servingsLeft,
   waterVerdict,
 } from '../src/sim/kitchen';
-import { TOPPINGS, type Topping } from '../src/sim/rules';
+import { type GuestType, TOPPINGS, type Topping } from '../src/sim/rules';
 import { NO_ORDER, sellable, suggestOrder } from '../src/sim/stock';
 
 const SEED = 29;
@@ -123,8 +124,16 @@ function autoCook(state: GameState): [GameState, number] {
   return [state, 0];
 }
 
-const missingToppings = (state: GameState, seat: SeatIndex) =>
-  TOPPINGS.filter((name) => bowl(state, seat).toppings[name] === 0).map(add);
+const missingToppings = (state: GameState, seat: SeatIndex) => {
+  const waiting = night(state).seats[seat];
+  if (waiting?.kind !== 'waiting') return [];
+  const order = orderOf(waiting.guest);
+  return TOPPINGS.flatMap((name) =>
+    Array.from({ length: order[name] - bowl(state, seat).toppings[name] }, () =>
+      add(name),
+    ),
+  );
+};
 
 function serveAll(start: GameState) {
   let state = start;
@@ -168,6 +177,10 @@ const pour = (ms: number) => [POUR, tick(ms), STOP_POUR];
 const cookBowl = (state: GameState, seat: SeatIndex) =>
   run(state, select(seat), ...boil(11_000, 1_200), ...pour(1_600));
 
+const NORMAL: Guest = { type: 'normal', request: null };
+const waiting = (leavesAt: number, guest = NORMAL) =>
+  ({ kind: 'waiting', guest, leavesAt, patience: 45_000 }) as const;
+
 const firstGuest = () => {
   let state = open();
   while (night(state).seats.every((seat) => !seat))
@@ -180,7 +193,7 @@ test('30,000원으로 시작하고 라멘 값은 손님이 먹고 나갈 때 받
   const served = run(cookBowl(firstGuest(), 0), serve(0));
   expect(run(served, tick(4_999)).money).toBe(8_000);
   const left = run(served, tick(5_000));
-  expect(left.money).toBe(16_000);
+  expect(left.money).toBe(17_000);
   expect(night(left).seats[0]).toBeNull();
 });
 
@@ -198,9 +211,9 @@ test('첫날은 6명이 3분 동안, 둘째 날은 8명이 4분 동안 온다', 
   const first = serveAll(open());
   expect(first.served).toBe(6);
   expect(first.state).toMatchObject({
-    money: 65_000,
+    money: 71_000,
     earned: 48_000,
-    tips: 9_000,
+    tips: 15_000,
   });
   expect(first.ms).toBeGreaterThanOrEqual(180_000);
   expect(first.ms).toBeLessThan(230_000);
@@ -216,7 +229,7 @@ test('첫날은 6명이 3분 동안, 둘째 날은 8명이 4분 동안 온다', 
     ),
   );
   expect(second.served).toBe(8);
-  expect(second.state).toMatchObject({ day: 2, money: 127_000, tips: 12_000 });
+  expect(second.state).toMatchObject({ day: 2, money: 141_000, tips: 20_000 });
   expect(second.ms).toBeGreaterThanOrEqual(240_000);
   expect(second.ms).toBeLessThan(290_000);
 });
@@ -235,7 +248,7 @@ test('그만 받기를 누르면 새 손님이 끊기고 앉은 손님은 받을
   expect(run(stopped, { kind: 'stopSeating' })).toBe(stopped);
   expect(run(cookBowl(stopped, 0), serve(0), tick(5_000))).toMatchObject({
     phase: 'closing',
-    money: 16_000,
+    money: 17_000,
     earned: 8_000,
   });
 });
@@ -313,18 +326,18 @@ test('맞지 않는 행동은 같은 상태 객체를 돌려준다', () => {
 
 test('손님이 나가는 순간에 온 손님은 그 자리에 앉는다', () => {
   const state = open();
-  const leaving = { kind: 'waiting', leavesAt: 1_000 } as const;
+  const leaving = waiting(1_000);
   const full: GameState = {
     ...state,
     phase: 'service',
     night: {
       ...night(state),
-      arrivals: [1_000],
+      arrivals: [{ at: 1_000, guest: NORMAL }],
       seats: [leaving, leaving, leaving],
     },
   };
   expect(night(run(full, tick(1_000))).seats).toEqual([
-    { kind: 'waiting', leavesAt: 46_000 },
+    waiting(46_000),
     null,
     null,
   ]);
@@ -417,11 +430,11 @@ test('팔고 남은 재료와 돈은 다음 날로 이어지고 칸은 다시 �
     cutEgg: 4,
   };
   const pot = { servings: 4 };
-  expect(closed).toMatchObject({ money: 65_000, stock: left, pot });
+  expect(closed).toMatchObject({ money: 71_000, stock: left, pot });
   expect(run(closed, { kind: 'startNextDay' })).toMatchObject({
     day: 2,
     phase: 'prep',
-    money: 65_000,
+    money: 71_000,
     slots: 6,
     stock: left,
     pot: { ...pot, lit: false },
@@ -443,12 +456,12 @@ test('남은 육수를 새로 끓이면 한 솥만 남는다', () => {
 
 test('마지막 그릇을 내면 품절이 되어 기다리던 손님은 그냥 가고 마지막 주문이 된다', () => {
   const start = open();
-  const waiting = { kind: 'waiting', leavesAt: 40_000 } as const;
+  const seated = waiting(40_000);
   const oneLeft: GameState = {
     ...start,
     stock: { ...start.stock, noodle: 1 },
     phase: 'service',
-    night: { ...night(start), seats: [waiting, waiting, null] },
+    night: { ...night(start), seats: [seated, seated, null] },
   };
   const cooked = cookBowl(oneLeft, 0);
   expect(night(cooked).soldOut).toBe(false);
@@ -463,7 +476,7 @@ test('마지막 그릇을 내면 품절이 되어 기다리던 손님은 그냥 
   expect(run(served, tick(5_000))).toMatchObject({
     phase: 'closing',
     soldOut: true,
-    money: 16_000,
+    money: 17_000,
     earned: 8_000,
   });
 });
@@ -798,10 +811,10 @@ test('토핑이 하나 빠지거나 더 올라가면 좋음이고, 아예 없어
   expect(graded(serveBowl({ pourMs: 2_300, toppings: [] })).grade).toBe('poor');
 });
 
-test('값은 등급과 같고 최고에만 팁 1,500원이 붙어 마감에 따로 남는다', () => {
+test('값은 등급과 같고 팁은 마감에 따로 남는다', () => {
   for (const [toppings, tips] of [
-    [[NEGI_ON, EGG_ON], 1_500],
-    [[NEGI_ON], 0],
+    [[NEGI_ON, EGG_ON], 2_500],
+    [[NEGI_ON], 1_000],
   ] as const) {
     const served = serveBowl({ toppings });
     expect(served.money).toBe(8_000);
@@ -848,14 +861,14 @@ const lastLadle = (state: GameState): GameState => ({
 
 const twoWaiting = (stock: Partial<GameState['stock']>): GameState => {
   const start = open();
-  const waiting = { kind: 'waiting', leavesAt: 40_000 } as const;
+  const seated = waiting(40_000);
   return {
     ...start,
     stock: { ...start.stock, ...stock },
     phase: 'service',
     night: {
       ...night(start),
-      seats: [waiting, waiting, null],
+      seats: [seated, seated, null],
       kitchen: { ...night(start).kitchen, selected: 0 },
     },
   };
@@ -893,7 +906,7 @@ test('토핑이 떨어지면 새 손님은 끊기고, 앉은 손님에게는 빼
     phase: 'closing',
     soldOut: true,
     earned: 16_000,
-    tips: 1_500,
+    tips: 2_500,
   });
 });
 
@@ -905,11 +918,7 @@ test('마지막 토핑이 그릇에 올라가 있으면 품절이 아니고, 빼
 
 test('면이 떨어지면 남은 손님은 값을 내지 않고 바로 돌아간다', () => {
   const state = run(twoWaiting({ noodle: 1 }), ...boil(11_000, 1_200));
-  expect(night(state).seats).toEqual([
-    { kind: 'waiting', leavesAt: 40_000 },
-    null,
-    null,
-  ]);
+  expect(night(state).seats).toEqual([waiting(40_000), null, null]);
   expect(run(state, empty(0))).toMatchObject({
     phase: 'closing',
     soldOut: true,
@@ -925,7 +934,7 @@ test('새 손님은 라멘을 만들 수 있는 자리에만 앉는다', () => {
     phase: 'service',
     night: {
       ...night(start),
-      arrivals: [20_000],
+      arrivals: [{ at: 20_000, guest: NORMAL }],
       seats: [null, null, null],
       kitchen: { ...night(start).kitchen, selected: 2 },
     },
@@ -949,11 +958,7 @@ test('낸 뒤에 가장 급한 손님이 그냥 가면 남은 손님의 그릇�
     phase: 'service',
     night: {
       ...night(start),
-      seats: [
-        { kind: 'waiting', leavesAt: 90_000 },
-        { kind: 'waiting', leavesAt: 60_000 },
-        { kind: 'waiting', leavesAt: 80_000 },
-      ],
+      seats: [waiting(90_000), waiting(60_000), waiting(80_000)],
     },
   };
   const served = run(state, serve(0));
@@ -1208,4 +1213,187 @@ test('끓는 중에 마감하면 다 끓은 솥이 남는다', () => {
     pot: { servings: 10, simmered: 1, lit: false },
     stock: { bone: 0 },
   });
+});
+
+const guest = (type: GuestType, request: Guest['request'] = null): Guest => ({
+  type,
+  request,
+});
+const withoutNegi = guest('normal', { kind: 'without', topping: 'negi' });
+const extra = (topping: Topping) => guest('normal', { kind: 'extra', topping });
+
+/** 넉넉히 준비한 가게에 1초에 온 손님들 */
+const crowd = (...guests: Guest[]): GameState => {
+  const start = open();
+  return run(
+    {
+      ...start,
+      phase: 'service',
+      night: {
+        ...night(start),
+        arrivals: guests.map((guest) => ({ at: 1_000, guest })),
+      },
+    },
+    tick(1_000),
+  );
+};
+
+const guestsOf = (seats: ReturnType<typeof night>['seats']) =>
+  seats.map((seat) => seat?.guest.type ?? null);
+
+test('보통 손님은 45초, 급한 손님은 35초, 미식가는 60초를 기다린다', () => {
+  const state = crowd(guest('normal'), guest('hurry'), guest('gourmet'));
+  expect(night(state).seats).toMatchObject([
+    { leavesAt: 46_000, patience: 45_000 },
+    { leavesAt: 36_000, patience: 35_000 },
+    { leavesAt: 61_000, patience: 60_000 },
+  ]);
+});
+
+const served = (
+  customer: Guest,
+  waited: number,
+  toppings: readonly Action[] = [NEGI_ON, EGG_ON],
+) => {
+  const seated = crowd(customer);
+  const cooked = run(cookBowl(seated, 0), ...toppings);
+  const done = run(
+    cooked,
+    tick(1_000 + waited - night(cooked).elapsed),
+    serve(0),
+    { kind: 'stopSeating' },
+    tick(5_000),
+  );
+  if (done.phase !== 'closing') throw new Error('마감하지 않음');
+  return { earned: done.earned, tips: done.tips };
+};
+
+test('빠른 팁은 인내심이 절반 넘게 남았을 때만 붙고, 최고 팁과 겹친다', () => {
+  for (const [type, half, fast, late] of [
+    ['normal', 22_500, 2_500, 1_500],
+    ['hurry', 17_500, 3_500, 1_500],
+    ['gourmet', 30_000, 4_000, 3_000],
+  ] as const) {
+    expect(served(guest(type), half - 1).tips).toBe(fast);
+    expect(served(guest(type), half).tips).toBe(late);
+  }
+});
+
+test('좋음은 빠른 팁만 받고 아쉬움은 팁이 없다', () => {
+  expect(served(guest('gourmet'), 20_000, [NEGI_ON]).tips).toBe(1_000);
+  expect(served(guest('hurry'), 15_000, [NEGI_ON]).tips).toBe(2_000);
+  const poor = [...pour(700)];
+  expect(served(guest('hurry'), 15_000, poor).tips).toBe(0);
+});
+
+test('추가 요청은 파 500원, 달걀 1,000원을 더 받고 채점에 반영한다', () => {
+  expect(
+    served(extra('negi'), 30_000, [NEGI_ON, NEGI_ON, EGG_ON]),
+  ).toMatchObject({ earned: 8_500, tips: 1_500 });
+  expect(served(extra('egg'), 30_000, [NEGI_ON, EGG_ON, EGG_ON])).toMatchObject(
+    { earned: 9_000, tips: 1_500 },
+  );
+  expect(served(extra('egg'), 30_000).tips).toBe(0);
+});
+
+test('파를 빼 달라는 손님에게는 파 없이 내야 최고다', () => {
+  expect(served(withoutNegi, 30_000, [EGG_ON])).toMatchObject({
+    earned: 8_000,
+    tips: 1_500,
+  });
+  expect(served(withoutNegi, 30_000).tips).toBe(0);
+});
+
+test('앉아 있는 손님들 몫까지 토핑이 모자라면 추가 요청 없이 앉는다', () => {
+  const start = open();
+  const scarce: GameState = {
+    ...start,
+    stock: { ...start.stock, cutEgg: 3 },
+    phase: 'service',
+    night: {
+      ...night(start),
+      arrivals: [extra('egg'), extra('egg')].map((guest) => ({
+        at: 1_000,
+        guest,
+      })),
+    },
+  };
+  expect(night(run(scarce, tick(1_000))).seats).toMatchObject([
+    { guest: { request: { kind: 'extra' } } },
+    { guest: { request: null } },
+    null,
+  ]);
+});
+
+const FIVE = ['normal', 'normal', 'normal', 'hurry', 'gourmet'] as const;
+const full = () => crowd(...FIVE.map((type) => guest(type)), guest('normal'));
+
+test('자리가 차면 두 명까지 30초를 기다리고, 줄도 차면 지나간다', () => {
+  const state = full();
+  expect(night(state)).toMatchObject({
+    arrivals: [],
+    line: [
+      { guest: { type: 'hurry' }, leavesAt: 31_000 },
+      { guest: { type: 'gourmet' }, leavesAt: 31_000 },
+    ],
+  });
+  expect(night(run(state, tick(29_999))).line).toHaveLength(2);
+  const gone = run(state, tick(30_000));
+  expect(night(gone).line).toEqual([]);
+  expect(gone.money).toBe(state.money);
+});
+
+test('자리가 나면 줄 맨 앞 손님이 가득 찬 인내심으로 앉는다', () => {
+  const cooked = cookBowl(full(), 1);
+  const freed = run(cooked, NEGI_ON, EGG_ON, serve(1), tick(5_000));
+  expect(guestsOf(night(freed).seats)).toEqual(['normal', 'hurry', 'normal']);
+  expect(night(freed).seats[1]).toMatchObject({
+    leavesAt: night(freed).elapsed + 35_000,
+  });
+  expect(night(freed).line).toMatchObject([{ guest: { type: 'gourmet' } }]);
+});
+
+test('마지막 주문이 되면 줄 선 손님은 돌아간다', () => {
+  expect(night(run(full(), { kind: 'stopSeating' })).line).toEqual([]);
+});
+
+test('급한 손님과 요청은 2일째부터, 미식가는 4일째부터 온다', () => {
+  const guestsOn = (day: number) =>
+    Array.from({ length: 500 }, (_, seed) => {
+      const ready = { ...prepared(seed), day };
+      return night(run(ready, { kind: 'openShop' })).arrivals;
+    })
+      .flat()
+      .map(({ guest }) => guest);
+  const share = (guests: Guest[], match: (guest: Guest) => boolean) =>
+    guests.filter(match).length / guests.length;
+
+  for (const [day, hurry, gourmet, without, more] of [
+    [1, 0, 0, 0, 0],
+    [2, 0.2, 0, 0.1, 0.15],
+    [3, 0.2, 0, 0.1, 0.15],
+    [4, 0.2, 0.1, 0.1, 0.15],
+  ] as const) {
+    const guests = guestsOn(day);
+    expect(share(guests, (g) => g.type === 'hurry')).toBeCloseTo(hurry, 1);
+    expect(share(guests, (g) => g.type === 'gourmet')).toBeCloseTo(gourmet, 1);
+    expect(share(guests, (g) => g.request?.kind === 'without')).toBeCloseTo(
+      without,
+      1,
+    );
+    expect(share(guests, (g) => g.request?.kind === 'extra')).toBeCloseTo(
+      more,
+      1,
+    );
+    expect(
+      guests.some(
+        (g) => g.request?.kind === 'without' && g.request.topping !== 'negi',
+      ),
+    ).toBe(false);
+    if (day === 1) {
+      expect(guests.every((g) => g.type === 'normal')).toBe(true);
+      expect(guests.every((g) => g.request === null)).toBe(true);
+    }
+    if (day < 4) expect(guests.some((g) => g.type === 'gourmet')).toBe(false);
+  }
 });
