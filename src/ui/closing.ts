@@ -97,6 +97,9 @@ function createMoneyPage(parent: HTMLElement) {
   const best = line(tips.detail, '최고 등급 팁', 'sub');
   const fast = line(tips.detail, '빠른 팁', 'sub');
   const before = line(page, '영업 전에 있던 돈');
+  const creditRow = element('p', 'line', page);
+  element('span', '', creditRow, '외상 갚기');
+  const creditRepay = element('span', '', creditRow);
   const repayRow = element('p', 'line', page);
   element('span', '', repayRow, '빚 갚기');
   const repay = element('span', '', repayRow);
@@ -107,6 +110,7 @@ function createMoneyPage(parent: HTMLElement) {
     page,
     '간장 라멘이 품절이었어요',
   );
+  const creditLeft = element('p', 'closing-note', page);
   const short = element('p', 'closing-note', page);
   const deposit = element(
     'p',
@@ -125,7 +129,14 @@ function createMoneyPage(parent: HTMLElement) {
     skip() {
       page.classList.add('skip');
     },
-    show({ day, sales, money, payment, soldOut: ranOut }: Closing) {
+    show({
+      day,
+      sales,
+      money,
+      payment,
+      creditPayment,
+      soldOut: ranOut,
+    }: Closing) {
       const earned = ramenTotal(sales) + tipTotal(sales);
       setText(total, won(earned));
       setText(ramen.sum, won(ramenTotal(sales)));
@@ -137,7 +148,16 @@ function createMoneyPage(parent: HTMLElement) {
       setText(fast, won(sales.fastTips));
       const paid = payment?.paid ?? 0;
       const lacking = payment ? payment.due - payment.paid : 0;
-      setText(before, won(money + paid - earned));
+      const creditPaid = creditPayment?.paid ?? 0;
+      const unpaid = creditPayment ? creditPayment.due - creditPaid : 0;
+      setText(before, won(money + paid + creditPaid - earned));
+      creditRow.hidden = !creditPayment;
+      setText(creditRepay, won(creditPaid && -creditPaid));
+      creditLeft.hidden = unpaid === 0 || day === LAST_DAY;
+      setText(
+        creditLeft,
+        `외상 ${won(unpaid)}이 남았어요. 다음 정산에서 먼저 갚아요.`,
+      );
       repayRow.hidden = !payment;
       setText(repay, won(paid && -paid));
       short.hidden = lacking === 0 || day === LAST_DAY;
