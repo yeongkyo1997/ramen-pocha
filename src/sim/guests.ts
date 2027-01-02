@@ -2,15 +2,15 @@ import type { Grade } from './grade';
 import { gourmetShare } from './reputation';
 import { nextRandom } from './rng';
 import {
-  CUT,
+  DEBUT_WEIGHT,
   EXTRA_PRICE,
   EXTRA_SHARE,
   GUESTS,
   type GuestType,
   HURRY_SHARE,
+  MENUS,
+  type MenuId,
   REQUEST_FIRST_DAY,
-  SOY_RAMEN,
-  SOY_RAMEN_PRICE,
   TIP_BEST,
   TIP_FAST,
   TOPPINGS,
@@ -23,24 +23,56 @@ export type Request =
   | { readonly kind: 'extra'; readonly topping: Topping }
   | null;
 
-export type Guest = { readonly type: GuestType; readonly request: Request };
+/** 아직 앉지 않은 손님. `pick`은 앉을 때 메뉴를 고르는 난수다. */
+export type Visitor = {
+  readonly type: GuestType;
+  readonly request: Request;
+  readonly pick: number;
+};
+
+export type Guest = {
+  readonly type: GuestType;
+  readonly request: Request;
+  readonly menu: MenuId;
+};
 
 export type Toppings = Readonly<Record<Topping, number>>;
 
+/** 오늘의 메뉴에서 고르게 고르고, 처음 파는 메뉴는 두 배로 나온다. */
+export function chooseMenu(
+  pick: number,
+  menus: readonly MenuId[],
+  debut: readonly MenuId[],
+): MenuId {
+  const weights = menus.map((menu) =>
+    debut.includes(menu) ? DEBUT_WEIGHT : 1,
+  );
+  let left = pick * weights.reduce((sum, weight) => sum + weight, 0);
+  const found = menus.find((_, index) => {
+    left -= weights[index] ?? 0;
+    return left < 0;
+  });
+  return found ?? 'soy';
+}
+
+/** 메뉴를 정한다. 그 메뉴에서 뺄 수 없는 토핑의 빼기 요청은 없어진다. */
+export function seatedGuest({ type, request }: Visitor, menu: MenuId): Guest {
+  const refused =
+    request?.kind === 'without' && MENUS[menu].without !== request.topping;
+  return { type, request: refused ? null : request, menu };
+}
+
 /** 요청까지 반영해 그릇에 올려야 할 토핑 */
-export function orderOf({ request }: Guest): Toppings {
-  const order = {
-    negi: SOY_RAMEN[CUT.negi] ?? 0,
-    egg: SOY_RAMEN[CUT.egg] ?? 0,
-  };
+export function orderOf({ request, menu }: Guest): Toppings {
+  const order = { ...MENUS[menu].toppings };
   if (request)
     order[request.topping] =
       request.kind === 'extra' ? order[request.topping] + 1 : 0;
   return order;
 }
 
-export const priceOf = ({ request }: Guest) =>
-  SOY_RAMEN_PRICE +
+export const priceOf = ({ request, menu }: Guest) =>
+  MENUS[menu].price +
   (request?.kind === 'extra' ? EXTRA_PRICE[request.topping] : 0);
 
 export type Tip = { readonly best: number; readonly fast: number };
@@ -72,14 +104,17 @@ export function drawGuest(
   day: number,
   reputation: number,
   rng: number,
-): [Guest, number] {
+  menus: readonly MenuId[],
+): [Visitor, number] {
   const [type, next] = nextRandom(rng);
   const [request, last] = nextRandom(next);
+  const [pick, after] = menus.length > 1 ? nextRandom(last) : [0, last];
   return [
     {
       type: drawType(day, reputation, type),
       request: drawRequest(day, request),
+      pick,
     },
-    last,
+    after,
   ];
 }

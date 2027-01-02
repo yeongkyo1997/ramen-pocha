@@ -6,11 +6,10 @@ import { type Pot, potQuality, simmer } from '../sim/pot';
 import { guestsPerNight } from '../sim/reputation';
 import {
   BUNDLES,
-  CUT,
   DEPOSIT,
   type Ingredient,
+  MENUS,
   type Perishable,
-  SOY_RAMEN,
   SUPPLIERS,
   type SupplierId,
 } from '../sim/rules';
@@ -268,7 +267,7 @@ export function createNote(root: HTMLElement) {
       setText(debt, debtText(state, { deposit: false }));
       setText(
         bowls,
-        `라멘 ${servingsLeft({ ...night, stock, pot: state.pot })}그릇 · 파 ${SOY_RAMEN[CUT.negi]} 달걀 ${SOY_RAMEN[CUT.egg]}씩`,
+        `라멘 ${servingsLeft({ ...night, stock, pot: state.pot }, 'soy')}그릇 · 파 ${MENUS.soy.toppings.negi} 달걀 ${MENUS.soy.toppings.egg}씩`,
       );
       setText(
         left,

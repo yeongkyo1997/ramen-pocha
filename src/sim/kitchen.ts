@@ -6,9 +6,10 @@ import {
   CUT,
   DRAIN_COOK_RATE,
   DRAIN_MIN_MS,
+  MENUS,
+  type MenuId,
   NOODLE_GOOD_MS,
   REBOIL_MS,
-  SOY_RAMEN,
   type Stock,
   TOPPINGS,
   type Topping,
@@ -121,7 +122,10 @@ export const canPour = ({ kitchen, pot }: Station, seat: SeatIndex) => {
   return brothMs < BROTH_MAX_MS && (brothMs > 0 || pot !== null);
 };
 
-export function servingsLeft({ kitchen, stock, pot, reboil }: Station) {
+export function servingsLeft(
+  { kitchen, stock, pot, reboil }: Station,
+  menu: MenuId,
+) {
   const { bowls, baskets } = kitchen;
   const broth = brothAhead(stock, pot, reboil);
   const full = bowls.filter(bowlReady).length;
@@ -132,7 +136,7 @@ export function servingsLeft({ kitchen, stock, pot, reboil }: Station) {
   const finishBroth = Math.min(needBroth, broth);
   const fresh = Math.min(noodle - finishNoodle, broth - finishBroth);
   const topped = TOPPINGS.map((topping) => {
-    const need = SOY_RAMEN[CUT[topping]] ?? 0;
+    const need = MENUS[menu].toppings[topping];
     const inBowls = bowls.reduce(
       (sum, bowl) => sum + Math.min(bowl.toppings[topping], need),
       0,

@@ -9,7 +9,7 @@ import {
   type SeatIndex,
   tipTotal,
 } from '../src/sim/game';
-import type { Guest } from '../src/sim/guests';
+import type { Guest, Visitor } from '../src/sim/guests';
 import {
   brothVerdict,
   cookedMs,
@@ -78,7 +78,7 @@ test('45초 안에 받지 못한 손님은 돈을 내지 않고 나간다', () =
   expect(run(seated, tick(45_000))).toMatchObject({
     phase: 'closing',
     money: 8_000,
-    sales: { bowls: 0 },
+    sales: { bowls: { soy: 0 } },
   });
 });
 
@@ -87,7 +87,7 @@ test('첫날은 6명이 3분 동안, 둘째 날은 8명이 4분 동안 온다', 
   expect(first.served).toBe(6);
   expect(first.state).toMatchObject({
     money: 71_000,
-    sales: { bowls: 6, extra: 0, bestTips: 9_000, fastTips: 6_000 },
+    sales: { bowls: { soy: 6 }, extra: 0, bestTips: 9_000, fastTips: 6_000 },
   });
   expect(first.ms).toBeGreaterThanOrEqual(180_000);
   expect(first.ms).toBeLessThan(230_000);
@@ -123,7 +123,7 @@ test('그만 받기를 누르면 새 손님이 끊기고 앉은 손님은 받을
   expect(run(cookBowl(stopped, 0), serve(0), tick(5_000))).toMatchObject({
     phase: 'closing',
     money: 17_000,
-    sales: { bowls: 1, extra: 0 },
+    sales: { bowls: { soy: 1 }, extra: 0 },
   });
 });
 
@@ -206,7 +206,7 @@ test('손님이 나가는 순간에 온 손님은 그 자리에 앉는다', () =
     phase: 'service',
     night: {
       ...night(state),
-      arrivals: [{ at: 1_000, guest: NORMAL }],
+      arrivals: [{ at: 1_000, guest: { ...NORMAL, pick: 0 } }],
       seats: [leaving, leaving, leaving],
     },
   };
@@ -351,7 +351,7 @@ test('마지막 그릇을 내면 품절이 되어 기다리던 손님은 그냥 
     phase: 'closing',
     soldOut: true,
     money: 17_000,
-    sales: { bowls: 1, extra: 0 },
+    sales: { bowls: { soy: 1 }, extra: 0 },
   });
 });
 
@@ -362,11 +362,11 @@ test('팔 수 있는 라멘이 없으면 가게를 열자마자 마감한다', (
     ...NEGI,
     BOIL,
   );
-  expect(sellable(prep(raw).stock, raw.pot)).toBe(0);
+  expect(sellable(prep(raw).stock, raw.pot, ['soy'])).toBe(0);
   expect(run(raw, { kind: 'openShop' })).toMatchObject({
     phase: 'closing',
     money: 12_000,
-    sales: { bowls: 0 },
+    sales: { bowls: { soy: 0 } },
   });
 });
 
@@ -589,11 +589,10 @@ test('재료가 건지개와 그릇에만 남아 있으면 품절이 아니다',
   const cooking = run(last, drop(), ...pour(1_600));
   expect(night(cooking)).toMatchObject({ soldOut: false, lastCall: false });
   expect(
-    servingsLeft({
-      ...night(cooking),
-      stock: cooking.stock,
-      pot: cooking.pot,
-    }),
+    servingsLeft(
+      { ...night(cooking), stock: cooking.stock, pot: cooking.pot },
+      'soy',
+    ),
   ).toBe(1);
 });
 
@@ -604,7 +603,7 @@ test('마지막 남은 라멘을 버리면 품절이 되고, 손님이 없으면
   expect(run(poured, empty(0))).toMatchObject({
     phase: 'closing',
     soldOut: true,
-    sales: { bowls: 0 },
+    sales: { bowls: { soy: 0 } },
   });
 });
 
@@ -694,7 +693,7 @@ test('값은 등급과 같고 팁은 마감에 따로 남는다', () => {
     expect(closed).toMatchObject({
       phase: 'closing',
       money: 16_000 + tips,
-      sales: { bowls: 1, extra: 0 },
+      sales: { bowls: { soy: 1 }, extra: 0 },
     });
   }
 });
@@ -776,7 +775,7 @@ test('토핑이 떨어지면 새 손님은 끊기고, 앉은 손님에게는 빼
   expect(run(second, tick(5_000))).toMatchObject({
     phase: 'closing',
     soldOut: true,
-    sales: { bowls: 2, bestTips: 1_500, fastTips: 1_000 },
+    sales: { bowls: { soy: 2 }, bestTips: 1_500, fastTips: 1_000 },
   });
 });
 
@@ -793,7 +792,7 @@ test('면이 떨어지면 남은 손님은 값을 내지 않고 바로 돌아간
     phase: 'closing',
     soldOut: true,
     money: 8_000,
-    sales: { bowls: 0 },
+    sales: { bowls: { soy: 0 } },
   });
 });
 
@@ -804,7 +803,7 @@ test('새 손님은 라멘을 만들 수 있는 자리에만 앉는다', () => {
     phase: 'service',
     night: {
       ...night(start),
-      arrivals: [{ at: 20_000, guest: NORMAL }],
+      arrivals: [{ at: 20_000, guest: { ...NORMAL, pick: 0 } }],
       seats: [null, null, null],
       kitchen: { ...night(start).kitchen, selected: 2 },
     },
@@ -1087,6 +1086,7 @@ test('끓는 중에 마감하면 다 끓은 솥이 되고, 한 번 끓인 도매
 });
 
 const guest = (type: GuestType, request: Guest['request'] = null): Guest => ({
+  menu: 'soy',
   type,
   request,
 });
@@ -1102,7 +1102,10 @@ const crowd = (...guests: Guest[]): GameState => {
       phase: 'service',
       night: {
         ...night(start),
-        arrivals: guests.map((guest) => ({ at: 1_000, guest })),
+        arrivals: guests.map((guest) => ({
+          at: 1_000,
+          guest: { ...guest, pick: 0 },
+        })),
       },
     },
     tick(1_000),
@@ -1185,7 +1188,7 @@ test('앉아 있는 손님들 몫까지 토핑이 모자라면 추가 요청 없
       ...night(start),
       arrivals: [extra('egg'), extra('egg')].map((guest) => ({
         at: 1_000,
-        guest,
+        guest: { ...guest, pick: 0 },
       })),
     },
   };
@@ -1236,7 +1239,7 @@ test('급한 손님과 요청은 2일째부터, 미식가는 4일째부터 온�
     })
       .flat()
       .map(({ guest }) => guest);
-  const share = (guests: Guest[], match: (guest: Guest) => boolean) =>
+  const share = (guests: Visitor[], match: (guest: Visitor) => boolean) =>
     guests.filter(match).length / guests.length;
 
   for (const [day, hurry, gourmet, without, more] of [
@@ -1332,7 +1335,7 @@ const gourmetNight = (reputation: number, how: 'serveAll' | 'ignoreAll') => {
       ...night(start),
       arrivals: Array.from({ length: 9 }, (_, i) => ({
         at: 1_000 + Math.floor(i / 3) * 61_000,
-        guest: guest('gourmet'),
+        guest: { ...guest('gourmet'), pick: 0 },
       })),
     },
   };
@@ -1438,7 +1441,10 @@ test('품절 때문에 빈자리에 앉지 못한 손님은 놓친 손님이 아
     reputation: 60,
     stock: { ...start.stock, noodle: 0 },
     phase: 'service',
-    night: { ...night(start), arrivals: [{ at: 1_000, guest: NORMAL }] },
+    night: {
+      ...night(start),
+      arrivals: [{ at: 1_000, guest: { ...NORMAL, pick: 0 } }],
+    },
   };
   expect(closed(run(dry, tick(200_000)))).toMatchObject({
     missed: 0,

@@ -177,7 +177,7 @@ export const pour = (ms: number) => [POUR, tick(ms), STOP_POUR];
 export const cookBowl = (state: GameState, seat: SeatIndex) =>
   run(state, select(seat), ...boil(11_000, 1_200), ...pour(1_600));
 
-export const NORMAL: Guest = { type: 'normal', request: null };
+export const NORMAL: Guest = { type: 'normal', request: null, menu: 'soy' };
 export const waiting = (leavesAt: number, guest = NORMAL) =>
   ({ kind: 'waiting', guest, leavesAt, patience: 45_000 }) as const;
 

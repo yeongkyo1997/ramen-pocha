@@ -136,7 +136,7 @@ function notice(day: number, night: Night) {
 
 function openQuestion(state: GameState) {
   if (state.phase !== 'prep') return null;
-  return sellable(state.stock, state.pot) === 0
+  return sellable(state.stock, state.pot, state.menus) === 0
     ? '팔 수 있는 라멘이 없어요.\n지금 열면 바로 마감해요.'
     : `아직 칸이 ${state.slots}개 남았어요.\n가게를 열까요?`;
 }
@@ -167,7 +167,10 @@ export function createGameHud(
     '장사 시작',
     () => {
       if (current.phase !== 'prep') return;
-      if (current.slots > 0 || sellable(current.stock, current.pot) === 0)
+      if (
+        current.slots > 0 ||
+        sellable(current.stock, current.pot, current.menus) === 0
+      )
         toggle('check');
       else dispatch({ kind: 'openShop' });
     },
