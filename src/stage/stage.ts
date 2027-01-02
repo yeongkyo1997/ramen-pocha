@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import type { GameState, Phase } from '../sim/game';
+import { type GameState, isRunning, type Phase } from '../sim/game';
 import { applyPose, fitPose, mixPose, type View, views } from './camera';
+import { createGuests } from './guests';
 import type { Pocha } from './pocha';
 
 type Light = {
@@ -33,7 +34,23 @@ const OPENING: readonly Leg[] = [
   { to: BLEND.kitchen, ms: 900 },
 ];
 
-export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
+/** 프레임이 이보다 늦으면 밤의 시계는 그만큼만 간다. */
+const MAX_STEP_MS = 250;
+
+export type ScreenPoint = { readonly x: number; readonly y: number };
+
+type Listeners = {
+  /** 밤의 시계가 흐른 시간(1ms 단위 정수). */
+  onTime(ms: number): void;
+  /** 그린 뒤의 손님 자리 위치(CSS px). */
+  onDraw(seats: readonly ScreenPoint[]): void;
+};
+
+export function createStage(
+  canvas: HTMLCanvasElement,
+  pocha: Pocha,
+  listeners: Listeners,
+) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
@@ -51,7 +68,8 @@ export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
     new THREE.MeshStandardMaterial({ color: 0x4a4a55, roughness: 1 }),
   );
   ground.rotation.x = -Math.PI / 2;
-  scene.add(ambient, sun, ground, pocha.root);
+  const guests = createGuests();
+  scene.add(ambient, sun, ground, pocha.root, guests.root);
 
   let shown: Phase | undefined;
   let blend = 0;
@@ -60,6 +78,9 @@ export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
   let elapsed = 0;
   let frame = 0;
   let last: number | undefined;
+  let running = false;
+  let clock: number | undefined;
+  let carry = 0;
 
   function travel(next: readonly Leg[]) {
     legs = [...next];
@@ -88,6 +109,25 @@ export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
     renderer.render(scene, camera);
+    listeners.onDraw(
+      guests.anchors.map((anchor) => {
+        const { x, y } = anchor.clone().project(camera);
+        return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height };
+      }),
+    );
+  }
+
+  /** 카메라가 움직이는 동안에는 밤의 시계가 가지 않는다. */
+  function keepTime(now: number) {
+    if (!running || legs.length) {
+      clock = undefined;
+      return;
+    }
+    if (clock !== undefined) carry += Math.min(now - clock, MAX_STEP_MS);
+    clock = now;
+    const ms = Math.floor(carry);
+    carry -= ms;
+    if (ms) listeners.onTime(ms);
   }
 
   function wake() {
@@ -97,9 +137,10 @@ export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
   function tick(now: number) {
     frame = 0;
     advance(last === undefined ? 0 : Math.min(now - last, 100));
+    keepTime(now);
     draw();
     last = legs.length ? now : undefined;
-    if (legs.length) wake();
+    if (legs.length || running) wake();
   }
 
   function resize() {
@@ -118,6 +159,9 @@ export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
       ambient.intensity = light.ambient;
       sun.intensity = light.sun;
       pocha.setGlow(light.glow);
+      guests.show(state.phase === 'service' ? state.night.seats : undefined);
+      running = isRunning(state);
+      if (!running) clock = undefined;
 
       const to = BLEND[phaseView[state.phase]];
       if (shown === undefined) blend = to;

@@ -1,4 +1,4 @@
-import { type Action, initialState, reduce } from './sim/game';
+import { type Action, newCampaign, reduce } from './sim/game';
 import { loadPocha } from './stage/pocha';
 import { createStage } from './stage/stage';
 import { createHud } from './ui/hud';
@@ -15,12 +15,17 @@ const pocha = await loadPocha().catch((error: unknown) => {
 });
 hudRoot.textContent = '';
 
-let state = initialState;
-const stage = createStage(canvas, pocha);
+let state = newCampaign(Date.now());
 const hud = createHud(hudRoot, dispatch);
+const stage = createStage(canvas, pocha, {
+  onTime: (ms) => dispatch({ kind: 'tick', ms }),
+  onDraw: hud.place,
+});
 
 function dispatch(action: Action) {
-  state = reduce(state, action);
+  const next = reduce(state, action);
+  if (next === state) return;
+  state = next;
   render();
 }
 
@@ -28,5 +33,10 @@ function render() {
   stage.render(state);
   hud.render(state);
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) dispatch({ kind: 'pause' });
+});
+window.addEventListener('blur', () => dispatch({ kind: 'pause' }));
 
 render();
