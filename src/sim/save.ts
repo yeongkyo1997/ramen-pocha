@@ -49,7 +49,7 @@ import {
   words,
 } from './schema';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 const stockShape = {
   noodle: number,
@@ -227,7 +227,7 @@ const hold: Schema<Hold> = nullable(
   tagged<NonNullable<Hold>, 'kind'>('kind', {
     drain: object({
       kind: words({ drain: true }),
-      basket: numbers({ 0: true, 1: true }),
+      basket: numbers({ 0: true, 1: true, 2: true }),
       seat: seatIndex,
       since: number,
     }),
@@ -248,7 +248,7 @@ const said: Schema<Said> = nullable(
 );
 const kitchen: Schema<Kitchen> = object({
   bowls: tuple(bowl, bowl, bowl),
-  baskets: tuple(basket, basket),
+  baskets: tuple(basket, basket, basket),
   hold,
   selected: nullable(seatIndex),
   said,

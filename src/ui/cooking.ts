@@ -34,7 +34,7 @@ import { element, setText, tapButton } from './dom';
 import { BROTH_NAME } from './names';
 
 const SEATS: readonly SeatIndex[] = [0, 1, 2];
-const BASKET_NAME = ['왼쪽 건지개', '오른쪽 건지개'] as const;
+const BASKET_NAME = ['왼쪽 건지개', '오른쪽 건지개', '세 번째 건지개'] as const;
 const BOWL_NAME = ['왼쪽 그릇', '가운데 그릇', '오른쪽 그릇'] as const;
 const TUB_NAME: Readonly<Record<Topping, string>> = {
   negi: '파 통',
