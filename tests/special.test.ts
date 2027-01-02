@@ -9,7 +9,7 @@ import {
   SPECIAL_EFFECTS,
   type SpecialDay,
 } from '../src/sim/rules';
-import { decode, encode, SAVE_VERSION } from '../src/sim/save';
+import { decode, encode } from '../src/sim/save';
 import { suggestOrder } from '../src/sim/stock';
 import {
   buy,
@@ -221,7 +221,7 @@ test('예보와 반값은 저장했다 읽어도 같다', () => {
 test('특별한 날이 없던 저장에는 달력을 채운다', () => {
   const state = morning(4, 100_000);
   const { calendar, sale, ...old } = JSON.parse(encode(state)).morning;
-  for (let version = 3; version < SAVE_VERSION; version += 1) {
+  for (const version of [3, 4]) {
     const loaded = decode(JSON.stringify({ version, morning: old }));
     if (loaded.kind !== 'morning') throw new Error(loaded.kind);
     const filled = drawCalendar(old.rng);
