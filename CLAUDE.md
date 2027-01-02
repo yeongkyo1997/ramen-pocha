@@ -29,6 +29,7 @@ bun test -t "다음 날"              # 이름으로 테스트 고르기
 - `src/sim`: 게임 규칙. 순수 함수와 읽기 전용 상태만 둔다. 게임의 숫자(돈, 시간, 손님 수, 재료 묶음과 레시피)는 `rules.ts`에 모은다. DOM 타입은 `src/sim/tsconfig.json`이, Three.js와 바깥 폴더 import는 `biome.json`이 막는다.
 - `src/stage`: Three.js 3D 화면. 상태를 읽어서 그리기만 한다.
   포차 바깥의 바닥과 골목 양쪽은 `src/stage/street.ts`의 표에서 한 번만 만들고, 때에 따라 바뀌는 빛은 `src/stage/stage.ts`의 조명 표가 정한다. 특별한 날의 하늘, 바닥, 손님 옷, 비와 눈, 축제 장식은 `src/stage/weather.ts`의 표가 정한다. 카메라를 옮기거나 시점을 바꾸면 한쪽 건물을 숨기는 `blocksCounter`도 확인한다.
+  빚을 갚으면 느는 장식은 `src/stage/decor.ts`의 표에 켜지는 순서대로 둔다. 단계는 `src/sim/debt.ts`가 계산하고, 마감 정산에서는 빚 갚기 줄이 뜰 때 화면이 `stage.lightDecor()`를 부른 뒤에 켠다(`src/main.ts`).
 - `src/ui`: 캔버스 위에 올리는 DOM 화면. 글자와 버튼은 3D가 아니라 여기에 만든다. 게임 화면은 캠페인을 열 때마다 새로 만든다(`src/ui/screens.ts`).
 - `src/store.ts`: `localStorage`에 저장한다. 나중에 연 탭만 쓸 수 있다.
 
