@@ -32,7 +32,6 @@ export function tapButton(
 ) {
   const node = element('button', className, parent, label);
   node.type = 'button';
-  // 누른 결과가 제 소리를 내므로 버튼 소리를 내지 않는다.
   node.dataset.sound = 'none';
   node.addEventListener('pointerdown', (event) => {
     if (event.button === 0) onTap();

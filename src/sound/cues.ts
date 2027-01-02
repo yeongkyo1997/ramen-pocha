@@ -18,8 +18,7 @@ import {
 } from '../sim/rules';
 import { FIDGET_MS } from '../stage/gesture';
 
-/** 소리 이름과 번갈아 낼 변형의 수. 파일은 `public/sfx/<이름>_<번호>.mp3`다. */
-export const SOUNDS = {
+export const VARIANT_COUNTS = {
   'noodle-in': 2,
   shake: 3,
   'noodle-bowl': 2,
@@ -49,7 +48,7 @@ export const SOUNDS = {
   page: 3,
 } as const;
 
-export type SoundName = keyof typeof SOUNDS;
+export type SoundName = keyof typeof VARIANT_COUNTS;
 export type Chime = 'good' | 'bad';
 
 export type Cue =
@@ -100,16 +99,16 @@ const TOPPING_SOUND: Readonly<Record<Topping, SoundName>> = {
 const bonesCues = (prev: GameState, next: GameState): Cue[] =>
   next.stock.bone < prev.stock.bone ? [{ sound: 'bones' }] : [];
 
-/** 붓는 동안처럼 누르고 있는 내내 반복하는 소리. */
 export const loopOf = (state: GameState): SoundName | null =>
   state.phase === 'service' && state.night.kitchen.hold?.kind === 'pour'
     ? 'pour'
     : null;
 
-/** 한 번의 상태 전이에서 낼 소리. */
+const sameDay = (prev: GameState, next: GameState) =>
+  prev.morning === next.morning;
+
 export function cuesBetween(prev: GameState, next: GameState): Cue[] {
-  // 아침이 바뀌면 "오늘을 처음부터"나 다음 날이라 전이에서 일어난 일이 없다.
-  if (prev === next || prev.morning !== next.morning) return [];
+  if (prev === next || !sameDay(prev, next)) return [];
   if (prev.phase === 'prep' && next.phase === 'prep')
     return [...cutCues(prev, next), ...bonesCues(prev, next)];
   if (prev.phase !== 'service') return [];
@@ -128,7 +127,6 @@ function cutCues(prev: Prep, next: Prep): Cue[] {
   return chime ? [{ sound }, { chime }] : [{ sound }];
 }
 
-/** 손님이 나가며 값을 내거나 화를 낸 것. 마감으로 넘어가는 전이에서도 난다. */
 function leavingCues(prev: Service, next: Service | Closing): Cue[] {
   const before = prev.night;
   const after = next.phase === 'service' ? next.night : next;
@@ -192,7 +190,6 @@ function seatCues({ night: prev }: Service, { night: next }: Service): Cue[] {
 
 const filled = ({ noodle, broth }: Bowl) => noodle !== null || broth !== null;
 
-/** 토핑을 올리고 빼는 것과 그릇을 비우는 것. 내서 빈 그릇은 소리가 없다. */
 function bowlCues({ night: prev }: Service, { night: next }: Service): Cue[] {
   return next.kitchen.bowls.flatMap((bowl, index): Cue[] => {
     const before = prev.kitchen.bowls[index] as Bowl;
@@ -217,7 +214,9 @@ function noodleCues({ night: prev }: Service, { night: next }: Service): Cue[] {
   for (const index of BASKET_INDEXES) {
     const basket = kitchen.baskets[index];
     const before = prev.kitchen.baskets[index];
-    if (!basket) continue;
+    const { hold } = kitchen;
+    if (!basket || (hold?.kind === 'drain' && hold.basket === index && before))
+      continue;
     if (!before) cues.push({ sound: 'noodle-in' });
     else if (
       prev.elapsed - basket.droppedAt < NOODLE_GOOD_MS[0] &&
