@@ -197,6 +197,18 @@ body {
   border-width: 2px 1px;
 }
 
+#hud .pot-status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  font-size: 13px;
+}
+
+#hud .panel .soup {
+  white-space: pre-line;
+}
+
 .bowl-tools {
   position: absolute;
   right: 12px;
@@ -511,6 +523,16 @@ body {
   .cut {
     flex: none;
     flex-direction: row;
+  }
+
+  #hud .panel .soup {
+    position: absolute;
+    right: calc(100% + 8px);
+    bottom: 0;
+    width: max-content;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #12141fe6;
   }
 
   .panel-head,
