@@ -47,6 +47,7 @@ export function createEnding(
   signal.addEventListener('abort', () => clearTimeout(timer));
 
   const scene = button('', () => advance(), root, 'ending-scene');
+  scene.dataset.sound = 'none';
   const sentence = element('span', '', scene);
   sentence.setAttribute('aria-live', 'polite');
 

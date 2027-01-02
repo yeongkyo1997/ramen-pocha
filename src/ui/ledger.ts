@@ -159,7 +159,7 @@ export function createLedger(
   sheet.setAttribute('aria-label', '장부');
   const head = element('div', 'sheet-head', sheet);
   const title = element('p', '', head);
-  button('닫기', close, head, 'ghost');
+  button('닫기', close, head, 'ghost').dataset.sound = 'page';
   const debt = element('p', 'debt', sheet);
   const creditBox = element('div', 'credit', sheet);
   button('외상 받기', () => dispatch({ kind: 'takeCredit' }), creditBox);

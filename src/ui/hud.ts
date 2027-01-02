@@ -32,8 +32,9 @@ import { createEnding } from './ending';
 import { createLedger, createNote } from './ledger';
 import { MENU_NAME, TOPPING_NAME } from './names';
 import { createPrepPanel } from './prep';
+import { createSoundSwitches, type SoundControl } from './sound';
 
-export type Session = {
+export type Session = SoundControl & {
   readonly signal: AbortSignal;
   saves(): boolean;
   onRecord(ending: Ending): void;
@@ -183,6 +184,7 @@ export function createGameHud(
   const redo = button(REDO, askRedo, who, 'ghost redo');
   const actions = element('div', 'actions', bar);
   const book = button('장부', () => toggle('ledger'), actions, 'ghost');
+  book.dataset.sound = 'page';
   const open = button(
     '장사 시작',
     () => {
@@ -227,6 +229,7 @@ export function createGameHud(
   element('p', '', cover, '잠시 멈췄어요');
   const resume = send('이어하기', { kind: 'resume' }, cover);
   button(REDO, askRedo, cover, 'ghost');
+  const switches = createSoundSwitches(cover, session);
   const redoCheck = createConfirm(root, {
     name: '오늘을 처음부터 확인',
     back: '그만두기',
@@ -296,6 +299,7 @@ export function createGameHud(
 
     const opening = cover.hidden && Boolean(night?.paused);
     cover.hidden = !night?.paused;
+    switches.render();
     if (opening) resume.focus();
   }
 

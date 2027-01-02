@@ -68,6 +68,8 @@ export function createPrepPanel(
     broth,
     ...job('', { kind: 'boilBroth', broth }, jobs),
   }));
+  for (const { node } of [...cuts.map((cut) => cut.delegate), ...boils])
+    node.dataset.sound = 'none';
 
   return {
     render(state: GameState) {

@@ -295,8 +295,15 @@ export function createClosing(
   const tomorrow = element('div', '', body);
   const shop = createShop(tomorrow, dispatch);
   const foot = element('div', 'closing-foot', sheet);
-  const turn = (label: string, page: ClosingPage) =>
-    button(label, () => dispatch({ kind: 'turnPage', page }), foot);
+  const turn = (label: string, page: ClosingPage) => {
+    const node = button(
+      label,
+      () => dispatch({ kind: 'turnPage', page }),
+      foot,
+    );
+    node.dataset.sound = 'page';
+    return node;
+  };
   const back = turn('이전', 'money');
   const prepare = turn('내일 준비', 'tomorrow');
   const finish = button('마무리', () => dispatch({ kind: 'finish' }), foot);

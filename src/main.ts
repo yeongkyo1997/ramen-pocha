@@ -1,5 +1,8 @@
 import type { App } from './app';
 import { type Action, type GameState, newCampaign, reduce } from './sim/game';
+import type { SoundSettings } from './sim/save';
+import { createAudio } from './sound/audio';
+import { cuesBetween, loopOf, type SoundName } from './sound/cues';
 import { loadPocha } from './stage/pocha';
 import { createStage } from './stage/stage';
 import { createStore, KEYS, probe } from './store';
@@ -33,6 +36,12 @@ const titleScreen = (): App => {
   };
 };
 
+let sound = store.sound();
+const audio = createAudio(import.meta.env.BASE_URL);
+audio.setEnabled(sound.sfx);
+/** 도장을 이미 찍은 정산의 아침. */
+let stamped: GameState['morning'] | undefined;
+
 let app = titleScreen();
 const hud = createHud(hudRoot, {
   dispatch,
@@ -44,7 +53,12 @@ const hud = createHud(hudRoot, {
     resumeSaved();
   },
   onRecord: store.seeEnding,
-  onRepayShown: () => stage.lightDecor(),
+  onRepayShown() {
+    stage.lightDecor();
+    stamp();
+  },
+  sound: () => sound,
+  onSound: toggleSound,
   onMoment: (index) => stage.playMoment(index),
   onLeave: () => {
     if (store.clear()) show(titleScreen());
@@ -58,9 +72,35 @@ const stage = createStage(canvas, pocha, {
 });
 
 function show(next: App) {
+  const prev = app;
   app = next;
   stage.render(app);
   hud.render(app);
+  audio.setRunning(isAudible());
+  audio.loop(app.screen === 'game' ? loopOf(app.state) : null);
+  if (prev.screen === 'game' && app.screen === 'game')
+    for (const cue of cuesBetween(prev.state, app.state)) audio.play(cue);
+}
+
+function isAudible() {
+  if (document.hidden) return false;
+  if (app.screen !== 'game' || app.state.phase !== 'service') return true;
+  return !app.state.night.paused;
+}
+
+function stamp() {
+  if (app.screen !== 'game') return;
+  const { state } = app;
+  if (state.phase !== 'closing' || state.page !== 'money') return;
+  if (!state.payment?.paid || stamped === state.morning) return;
+  stamped = state.morning;
+  audio.play({ sound: 'stamp' });
+}
+
+function toggleSound(key: keyof SoundSettings) {
+  sound = { ...sound, [key]: !sound[key] };
+  store.saveSound(sound);
+  audio.setEnabled(sound.sfx);
 }
 
 function stepAside() {
@@ -100,7 +140,21 @@ function pauseAndSave() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseAndSave();
   else checkOwner();
+  audio.setRunning(isAudible());
 });
+// 터치의 pointerdown은 소리를 허락하는 조작이 아니라서 pointerup도 듣는다.
+for (const type of ['pointerdown', 'pointerup', 'keydown'] as const)
+  document.addEventListener(type, audio.unlock, { capture: true });
+document.addEventListener(
+  'click',
+  ({ target }) => {
+    const pressed = target instanceof Element && target.closest('button');
+    if (!pressed) return;
+    const name = (pressed.dataset.sound ?? 'tap') as SoundName | 'none';
+    if (name !== 'none') audio.play({ sound: name });
+  },
+  { capture: true },
+);
 window.addEventListener('pagehide', pauseAndSave);
 window.addEventListener('pageshow', checkOwner);
 window.addEventListener('blur', () => dispatch({ kind: 'pause' }));
