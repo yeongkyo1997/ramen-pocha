@@ -16,7 +16,7 @@ import {
   SUPPLIERS,
   type SupplierId,
 } from '../sim/rules';
-import { brothsOf, ownedMenus } from '../sim/shop';
+import { brothsOf, gearOf, ownedMenus } from '../sim/shop';
 import {
   bundlePrice,
   creditOrder,
@@ -38,21 +38,24 @@ const FRESHNESS_WORD: Readonly<Record<Freshness, string>> = {
 const freshnessText = (
   quality: number,
   item: Perishable,
-  qualityTonight = quality,
+  { qualityTonight = quality, solidTimes = 1 } = {},
 ) =>
-  `${FRESHNESS_WORD[freshnessOf(quality)]}${isLastNight(qualityTonight, item) ? ' · 오늘까지' : ''}`;
+  `${FRESHNESS_WORD[freshnessOf(quality)]}${isLastNight(qualityTonight, item, solidTimes) ? ' · 오늘까지' : ''}`;
 
 export const brothFreshnessText = (pot: NonNullable<Pot>, slots: number) =>
-  freshnessText(
-    potQuality(pot),
-    'broth',
-    potQuality(simmer(pot, slots) ?? pot),
-  );
+  freshnessText(potQuality(pot), 'broth', {
+    qualityTonight: potQuality(simmer(pot, slots) ?? pot),
+  });
 
 const stockText = (
-  { stock, quality }: GameState,
+  { stock, quality, owned }: GameState,
   item: 'noodle' | 'cutNegi' | 'cutEgg' | 'cutChashu',
-) => (stock[item] ? ` · ${freshnessText(quality[item], item)}` : '');
+) => {
+  const solidTimes = gearOf(owned).solidNightLossTimes;
+  return stock[item]
+    ? ` · ${freshnessText(quality[item], item, { solidTimes })}`
+    : '';
+};
 
 type Row = {
   readonly name: string;

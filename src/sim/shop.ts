@@ -2,6 +2,7 @@ import { stageGuests } from './reputation';
 import {
   BIG_BOARD_BUNDLES,
   BROTHS,
+  FRIDGE_LOSS_TIMES,
   MENU_IDS,
   MENUS,
   type MenuId,
@@ -30,6 +31,7 @@ export const brothsOf = (owned: readonly ShopId[]) =>
 /** 산 업그레이드가 바꾸는 숫자. */
 export const gearOf = (owned: readonly ShopId[]) => ({
   cutBundles: owned.includes('bigBoard') ? BIG_BOARD_BUNDLES : 1,
+  solidNightLossTimes: owned.includes('fridge') ? FRIDGE_LOSS_TIMES : 1,
 });
 export type Gear = ReturnType<typeof gearOf>;
 
