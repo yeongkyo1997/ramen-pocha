@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GameState, Phase } from '../sim/game';
+import { applyPose, fitPose, mixPose, type View, views } from './camera';
 import type { Pocha } from './pocha';
 
 type Light = {
@@ -15,6 +16,23 @@ const lighting: Record<Phase, Light> = {
   closing: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35 },
 };
 
+const phaseView: Record<Phase, View> = {
+  prep: 'kitchen',
+  service: 'kitchen',
+  closing: 'front',
+};
+
+type Leg = { readonly to: number; readonly ms: number };
+
+const BLEND: Record<View, number> = { front: 0, kitchen: 1 };
+const MOVE_MS = 800;
+
+const OPENING: readonly Leg[] = [
+  { to: BLEND.front, ms: MOVE_MS },
+  { to: BLEND.front, ms: 600 },
+  { to: BLEND.kitchen, ms: 900 },
+];
+
 export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -24,8 +42,6 @@ export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
   scene.background = background;
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 60);
-  camera.position.set(-2.9, 2.35, 5.2);
-  camera.lookAt(0, 1.02, 0);
 
   const ambient = new THREE.HemisphereLight(0xffe9d2, 0x5a5468);
   const sun = new THREE.DirectionalLight(0xffd0a0);
@@ -37,16 +53,59 @@ export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
   ground.rotation.x = -Math.PI / 2;
   scene.add(ambient, sun, ground, pocha.root);
 
+  let shown: Phase | undefined;
+  let blend = 0;
+  let legs: Leg[] = [];
+  let from = 0;
+  let elapsed = 0;
+  let frame = 0;
+  let last: number | undefined;
+
+  function travel(next: readonly Leg[]) {
+    legs = [...next];
+    from = blend;
+    elapsed = 0;
+  }
+
+  function advance(ms: number) {
+    const leg = legs[0];
+    if (!leg) return;
+    elapsed += ms;
+    const t = Math.min(elapsed / leg.ms, 1);
+    blend = THREE.MathUtils.lerp(from, leg.to, t * t * (3 - 2 * t));
+    if (t === 1) travel(legs.slice(1));
+  }
+
   function draw() {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    const pose = mixPose(
+      fitPose('front', width, height),
+      fitPose('kitchen', width, height),
+      blend,
+    );
+    applyPose(camera, pose, width / height);
+    const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
+    for (const node of pocha.root.children)
+      node.visible = !hidden.includes(node.name);
     renderer.render(scene, camera);
+  }
+
+  function wake() {
+    if (!frame) frame = requestAnimationFrame(tick);
+  }
+
+  function tick(now: number) {
+    frame = 0;
+    advance(last === undefined ? 0 : Math.min(now - last, 100));
+    draw();
+    last = legs.length ? now : undefined;
+    if (legs.length) wake();
   }
 
   function resize() {
     const { clientWidth, clientHeight } = canvas;
     renderer.setSize(clientWidth, clientHeight, false);
-    camera.aspect = clientWidth / clientHeight;
-    camera.updateProjectionMatrix();
-    draw();
+    wake();
   }
 
   resize();
@@ -59,7 +118,13 @@ export function createStage(canvas: HTMLCanvasElement, pocha: Pocha) {
       ambient.intensity = light.ambient;
       sun.intensity = light.sun;
       pocha.setGlow(light.glow);
-      draw();
+
+      const to = BLEND[phaseView[state.phase]];
+      if (shown === undefined) blend = to;
+      else if (shown === 'prep' && state.phase === 'service') travel(OPENING);
+      else if (shown !== state.phase) travel([{ to, ms: MOVE_MS }]);
+      shown = state.phase;
+      wake();
     },
   };
 }
