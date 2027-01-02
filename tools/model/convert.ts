@@ -20,13 +20,24 @@ import { Color } from 'three';
 import { cullHidden, openness, Scene } from './light';
 import {
   at,
+  cap,
   cornerNormals,
   type Mesh,
   simplify,
   subdivide,
   weld,
 } from './mesh';
-import { glowAt, isGlowing, nodeOf, STATIC_NODE, tolerance } from './recipe';
+import {
+  board,
+  FRAME,
+  glowAt,
+  isGlowing,
+  memberOf,
+  nodeOf,
+  partOf,
+  STATIC_NODE,
+  tolerance,
+} from './recipe';
 import { type Body, readBodies } from './source';
 
 const CREASE = 38;
@@ -34,7 +45,12 @@ const LONGEST_EDGE = 320;
 const SHADE_REACH = 450;
 const DARKEST = 0.3;
 
-type Piece = { readonly body: Body; readonly node: string; mesh: Mesh };
+type Piece = {
+  readonly body: Body;
+  readonly node: string;
+  mesh: Mesh;
+  readonly lid?: boolean;
+};
 
 const [input, output] = Bun.argv.slice(2);
 if (!input || !output)
@@ -58,6 +74,73 @@ function splitByNode(body: Body, mesh: Mesh): Piece[] {
     node,
     mesh: { positions: mesh.positions, indices: new Uint32Array(indices) },
   }));
+}
+
+function groupFaces<T>(mesh: Mesh, label: (t: number) => T): Map<T, Mesh> {
+  const groups = new Map<T, number[]>();
+  for (let t = 0; t < mesh.indices.length / 3; t++) {
+    const key = label(t);
+    const face = mesh.indices.subarray(t * 3, t * 3 + 3);
+    const group = groups.get(key);
+    if (group) group.push(...face);
+    else groups.set(key, [...face]);
+  }
+  return new Map(
+    Array.from(groups, ([key, indices]) => [
+      key,
+      { positions: mesh.positions, indices: new Uint32Array(indices) },
+    ]),
+  );
+}
+
+function separateParts(body: Body, mesh: Mesh) {
+  const parent = Array.from({ length: mesh.positions.length / 3 }, (_, i) => i);
+  const root = (i: number): number => {
+    const up = parent[i] ?? i;
+    if (up === i) return i;
+    const top = root(up);
+    parent[i] = top;
+    return top;
+  };
+  const vertex = (t: number, k: number) => mesh.indices[t * 3 + k] ?? 0;
+  for (let t = 0; t < mesh.indices.length / 3; t++)
+    for (const k of [1, 2]) parent[root(vertex(t, k))] = root(vertex(t, 0));
+
+  const nodes = new Map<number, string | null | undefined>();
+  for (const [id, part] of groupFaces(mesh, (t) => root(vertex(t, 0)))) {
+    const min: [number, number, number] = [Infinity, Infinity, Infinity];
+    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    for (const i of part.indices)
+      at(part.positions, i).forEach((v, k) => {
+        min[k] = Math.min(min[k] ?? v, v);
+        max[k] = Math.max(max[k] ?? v, v);
+      });
+    nodes.set(id, partOf(body, { min, max }));
+  }
+  return groupFaces(mesh, (t) => nodes.get(root(vertex(t, 0))));
+}
+
+async function piecesOf(body: Body): Promise<Piece[]> {
+  const error = tolerance(body);
+  if (body.name !== FRAME) {
+    const pieces: Piece[] = [];
+    for (const [node, part] of separateParts(body, weld(body))) {
+      if (node === null) continue;
+      const mesh = await simplify(part, error);
+      if (node === undefined) pieces.push(...splitByNode(body, mesh));
+      else pieces.push({ body, node, mesh });
+    }
+    return pieces;
+  }
+  const pieces: Piece[] = [];
+  const members = groupFaces(body, (t) => memberOf(body.features[t] ?? ''));
+  for (const [node, part] of members) {
+    const mesh = weld(part);
+    pieces.push({ body, node, mesh: await simplify(mesh, error) });
+    if (node === STATIC_NODE)
+      pieces.push({ body, node, mesh: cap(mesh), lid: true });
+  }
+  return pieces;
 }
 
 /**
@@ -97,10 +180,8 @@ function joinShades(bodies: readonly Body[]): Body[] {
 
 const bodies = await readBodies(input);
 const pieces: Piece[] = [];
-for (const body of joinShades(bodies))
-  pieces.push(
-    ...splitByNode(body, await simplify(weld(body), tolerance(body))),
-  );
+for (const body of [...joinShades(bodies), board])
+  pieces.push(...(await piecesOf(body)));
 const simplified = triangles(pieces);
 
 const byNode = Map.groupBy(pieces, (p) => p.node);
@@ -113,6 +194,9 @@ const visible = triangles(pieces);
 for (const piece of pieces) piece.mesh = subdivide(piece.mesh, LONGEST_EDGE);
 
 const everything = new Scene(pieces.map((p) => p.mesh));
+const remaining = new Scene(
+  pieces.filter((p) => p.node === STATIC_NODE).map((p) => p.mesh),
+);
 const doc = new Document();
 const buffer = doc.createBuffer();
 const lit = doc
@@ -166,6 +250,7 @@ for (const [name, group] of [...byNode].sort(([a], [b]) =>
         const n = at(normals, corner);
         const key = [
           piece.body.name,
+          piece.lid,
           v,
           ...n.map((c) => Math.round(c * 60)),
         ].join();
@@ -177,7 +262,13 @@ for (const [name, group] of [...byNode].sort(([a], [b]) =>
             material === glow
               ? 1
               : DARKEST +
-                (1 - DARKEST) * openness(everything, p, n, SHADE_REACH);
+                (1 - DARKEST) *
+                  openness(
+                    piece.lid ? remaining : everything,
+                    p,
+                    n,
+                    SHADE_REACH,
+                  );
           // CAD는 mm에 Z가 위쪽이고, glTF는 m에 Y가 위쪽이다.
           data.position.push(
             (p[0] - pivot[0]) / 1000,
