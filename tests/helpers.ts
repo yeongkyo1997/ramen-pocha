@@ -246,7 +246,6 @@ export const nextDay = (state: GameState) =>
 
 export const ORDINARY: Calendar = Array<null>(LAST_DAY).fill(null);
 
-/** 특별한 날이 없는 달력으로 원하는 날의 아침을 만든다. */
 export const morning = (day: number, money: number, repaid = 0): GameState => ({
   ...newCampaign(SEED),
   calendar: ORDINARY,

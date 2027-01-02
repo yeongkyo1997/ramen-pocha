@@ -101,11 +101,11 @@ export function tipOf(
 function drawType(
   day: number,
   reputation: number,
-  { gourmetShare: special, hurryShare }: DayEffects,
+  { gourmetShareOverride, hurryShare }: DayEffects,
   random: number,
 ): GuestType {
   const usual = day >= GUESTS.gourmet.firstDay ? gourmetShare(reputation) : 0;
-  const gourmet = special ?? usual;
+  const gourmet = gourmetShareOverride ?? usual;
   const hurry = day >= GUESTS.hurry.firstDay ? hurryShare : 0;
   if (random < gourmet) return 'gourmet';
   return random < gourmet + hurry ? 'hurry' : 'normal';
