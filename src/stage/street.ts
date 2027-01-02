@@ -5,6 +5,8 @@ export type Ground = 'plain' | 'wet' | 'snowy';
 
 export type StreetLook = {
   readonly lamps: number;
+  /** 웅덩이에 비친 빛의 세기. */
+  readonly mirror: number;
   readonly puddles: boolean;
 };
 
@@ -679,7 +681,7 @@ export function createStreet() {
 
   return {
     root,
-    show({ lamps, puddles }: StreetLook, cover: Ground) {
+    show({ lamps, mirror, puddles }: StreetLook, cover: Ground) {
       const { alphaMap, color, roughness, ...under } = grounds[cover];
       const wet = under.puddles(puddles);
       ground.material.alphaMap = alphaMap;
@@ -687,7 +689,7 @@ export function createStreet() {
       ground.material.roughness = roughness;
       snow.visible = cover === 'snowy';
       glow.color.setScalar(lamps);
-      streak.color.setScalar(lamps);
+      streak.color.setScalar(mirror);
       for (const { reflection } of sides) reflection.visible = wet;
       if (ground.material.transparent !== wet) {
         ground.material.transparent = wet;

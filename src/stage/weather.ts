@@ -201,8 +201,8 @@ const colorAt = (index: number) =>
   FESTIVAL_COLORS[index % FESTIVAL_COLORS.length] ?? FESTIVAL_COLORS[0];
 
 const STRINGS = [
-  { y: 2.75, z: -1.25, shift: 0 },
-  { y: 3.15, z: -0.95, shift: 2 },
+  { y: 2.35, z: -1.25, shift: 0 },
+  { y: 2.65, z: -0.95, shift: 2 },
 ];
 
 function createLanterns() {
@@ -217,7 +217,7 @@ function createLanterns() {
             drop + 0.13,
             z,
           ),
-          0x1a1210,
+          0x6a5a48,
         ),
         painted(
           new THREE.IcosahedronGeometry(0.1, 1)
@@ -287,7 +287,7 @@ export function createSky() {
       falls = look.falls;
       festive = look.festive;
       tints.visible = festive;
-      tints.material.opacity = 0.35 * lamps;
+      tints.material.opacity = 0.55 * lamps;
       precipitation.rain.visible = precipitation.rings.visible =
         falls === 'rain';
       precipitation.snow.visible = falls === 'snow';
