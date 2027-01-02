@@ -46,6 +46,7 @@ export const POT_SERVINGS = 10;
 export const BIG_POT_TIMES = 2;
 export const BASKETS = 2;
 export const MORE_BASKETS = 3;
+export const STOVE_PATIENCE_MS = 10_000;
 export const CREDIT_SERVINGS = 6;
 /** 끓인 칸이 1부터 6일 때 뼈의 품질에 곱한다. */
 export const SIMMER: readonly number[] = [0.7, 0.8, 0.87, 0.93, 0.97, 1];
@@ -131,19 +132,17 @@ export type ShopId =
   | 'fridge'
   | 'stove';
 
-export const SHOP: Readonly<
-  Record<ShopId, { readonly price: number; readonly made: boolean }>
-> = {
-  negiRamen: { price: 20_000, made: true },
-  tonkotsu: { price: 60_000, made: true },
-  chashu: { price: 80_000, made: true },
-  moodeum: { price: 60_000, made: true },
-  extraBasket: { price: 20_000, made: true },
-  bigPot: { price: 30_000, made: true },
-  noodleStand: { price: 30_000, made: true },
-  bigBoard: { price: 20_000, made: true },
-  fridge: { price: 20_000, made: true },
-  stove: { price: 50_000, made: false },
+export const SHOP: Readonly<Record<ShopId, { readonly price: number }>> = {
+  negiRamen: { price: 20_000 },
+  tonkotsu: { price: 60_000 },
+  chashu: { price: 80_000 },
+  moodeum: { price: 60_000 },
+  extraBasket: { price: 20_000 },
+  bigPot: { price: 30_000 },
+  noodleStand: { price: 30_000 },
+  bigBoard: { price: 20_000 },
+  fridge: { price: 20_000 },
+  stove: { price: 50_000 },
 };
 export const SHOP_IDS = Object.keys(SHOP) as ShopId[];
 export const RESERVE_PER_GUEST = 3_000;

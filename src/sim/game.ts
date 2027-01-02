@@ -76,7 +76,6 @@ import {
   PREP_SLOTS,
   QUALITY_LOSS_PER_POINT,
   type Quality,
-  SHOP,
   type ShopId,
   START_MONEY,
   type Stock,
@@ -499,8 +498,7 @@ function togglePick(state: Closing, item: ShopId): Closing {
   const { picked, owned } = state;
   if (picked.includes(item))
     return { ...state, picked: picked.filter((other) => other !== item) };
-  if (!SHOP[item].made || owned.includes(item) || shortfallOf(state, item) > 0)
-    return state;
+  if (owned.includes(item) || shortfallOf(state, item) > 0) return state;
   return { ...state, picked: inShopOrder([...picked, item]) };
 }
 
@@ -799,7 +797,8 @@ function sit(
     available.length ? available : fillable,
     debut,
   );
-  const patience = GUESTS[visitor.type].patienceMs;
+  const patience =
+    GUESTS[visitor.type].patienceMs + station.gear.patienceBonusMs;
   const seated = {
     kind: 'waiting',
     guest: askable(seatedGuest(visitor, menu), night, free, station.stock),

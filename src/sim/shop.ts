@@ -14,6 +14,7 @@ import {
   SHOP,
   SHOP_IDS,
   type ShopId,
+  STOVE_PATIENCE_MS,
 } from './rules';
 
 export const recipesIn = (items: readonly ShopId[]): MenuId[] => {
@@ -40,6 +41,7 @@ export const gearOf = (owned: readonly ShopId[]) => {
     potBones,
     potServings: POT_SERVINGS * potBones,
     cutBundles: owned.includes('bigBoard') ? BIG_BOARD_BUNDLES : 1,
+    patienceBonusMs: owned.includes('stove') ? STOVE_PATIENCE_MS : 0,
     solidNightLossTimes: owned.includes('fridge') ? FRIDGE_LOSS_TIMES : 1,
   };
 };

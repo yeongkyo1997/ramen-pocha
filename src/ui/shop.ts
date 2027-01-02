@@ -14,7 +14,6 @@ function aboutText(state: Closing, item: ShopId) {
   const { name, about } = SHOP_TEXT[item];
   const text = `${name} · ${about}`;
   if (state.owned.includes(item)) return `${text}\n이미 샀어요.`;
-  if (!SHOP[item].made) return `${text}\n아직 준비 중이에요.`;
   if (state.picked.includes(item)) return `${text}\n담았어요.`;
   const short = shortfallOf(state, item);
   if (short === 0) return text;
@@ -66,14 +65,12 @@ export function createShop(
     for (const { item, node, price } of cells) {
       const owned = state.owned.includes(item);
       const picked = state.picked.includes(item);
-      const { made } = SHOP[item];
-      const cost = won(SHOP[item].price);
-      setText(price, owned ? '산 것' : made ? cost : `${cost} · 아직 준비 중`);
+      setText(price, owned ? '산 것' : won(SHOP[item].price));
       node.setAttribute('aria-pressed', String(picked));
       node.classList.toggle('owned', owned);
       node.classList.toggle(
         'dim',
-        !owned && !picked && (!made || shortfallOf(state, item) > 0),
+        !owned && !picked && shortfallOf(state, item) > 0,
       );
     }
   }
