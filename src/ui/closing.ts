@@ -91,7 +91,10 @@ function fold(parent: HTMLElement, label: string) {
   return { sum, detail, open };
 }
 
-function createMoneyPage(parent: HTMLElement) {
+const reducedMotion = () =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function createMoneyPage(parent: HTMLElement, onRepayShown: () => void) {
   const page = element('div', 'money', parent);
   const first = element('div', '', page);
   element('p', '', first, '오늘 번 돈');
@@ -114,6 +117,7 @@ function createMoneyPage(parent: HTMLElement) {
   const creditRepay = element('span', '', creditRow);
   const repayRow = element('p', 'line', page);
   element('span', '', repayRow, '빚 갚기');
+  repayRow.addEventListener('animationstart', onRepayShown);
   const repay = element('span', '', repayRow);
   const left = line(page, '남은 돈', 'line left');
   const soldOut = element('p', 'closing-note', page);
@@ -135,6 +139,7 @@ function createMoneyPage(parent: HTMLElement) {
     },
     skip() {
       page.classList.add('skip');
+      onRepayShown();
     },
     show({
       day,
@@ -186,6 +191,8 @@ function createMoneyPage(parent: HTMLElement) {
           ? `${MENU_NAME[only]}이 품절이었어요`
           : '모든 메뉴가 품절이었어요',
       );
+      // 줄이 움직이지 않으면 animationstart가 오지 않는다.
+      if (page.classList.contains('skip') || reducedMotion()) onRepayShown();
     },
   };
 }
@@ -231,7 +238,7 @@ function createReputationPage(parent: HTMLElement, saves: () => boolean) {
       ? ' 내일부터 손님이 더 와요.'
       : ' 내일부터 손님이 덜 와요.';
     setText(changed, from === to ? '' : moved + (lastDay ? '' : coming));
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return arrive();
+    if (reducedMotion()) return arrive();
     if (from === to) {
       arrive();
       widen(barPercent(before), barPercent(after), BAR_DELAY_MS);
@@ -276,14 +283,14 @@ export function createClosing(
   root: HTMLElement,
   dispatch: (action: Action) => void,
   redoDay: () => void,
-  { signal, saves }: Session,
+  { signal, saves, onRepayShown }: Session,
 ) {
   const sheet = element('section', 'closing', root);
   sheet.setAttribute('aria-label', '마감 정산');
   sheet.hidden = true;
   const body = element('div', 'closing-body', sheet);
   button('오늘을 처음부터', redoDay, sheet, 'ghost redo');
-  const money = createMoneyPage(body);
+  const money = createMoneyPage(body, onRepayShown);
   const reputation = createReputationPage(body, saves);
   const tomorrow = element('div', '', body);
   const shop = createShop(tomorrow, dispatch);

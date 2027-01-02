@@ -13,6 +13,7 @@ import {
   potBox,
   potRise,
 } from './cookware';
+import { createDecor } from './decor';
 import { createGuests } from './guests';
 import type { Pocha } from './pocha';
 import { createStreet, type StreetLook } from './street';
@@ -181,6 +182,7 @@ export function createStage(
   const effects = createWeatherEffects();
   const guests = createGuests();
   const upgrades = createUpgrades(pocha.root);
+  const decor = createDecor(pocha.root);
   const cookware = createCookware(pocha.root, upgrades.third);
   const burners = createBurners(pocha.root);
   const boiling = BROTHS.map((broth) => ({ broth, ...createBoiling(broth) }));
@@ -190,6 +192,7 @@ export function createStage(
     effects.root,
     burners.root,
     upgrades.root,
+    decor.root,
     ...boiling.map(({ root }) => root),
   );
 
@@ -220,6 +223,8 @@ export function createStage(
   }
 
   function advance(ms: number) {
+    // 카메라가 옮겨 가는 동안에는 장식을 켜지 않고 기다린다.
+    if (!legs.length) decor.advance(ms);
     const step = ms / ZOOM_MS;
     zoom = THREE.MathUtils.clamp(zoomTo, zoom - step, zoom + step);
     const slide = ms / MOVE_MS;
@@ -261,6 +266,7 @@ export function createStage(
     guests.restageFor(width > height);
     burners.applyAfterView();
     upgrades.applyAfterView();
+    decor.applyAfterView(side === 'front');
     cookware.applyAfterView();
     renderer.render(scene, camera);
 
@@ -325,7 +331,8 @@ export function createStage(
     if (precipitating) weatherMs += step;
     keepTime(now);
     draw();
-    const moving = legs.length > 0 || zoom !== zoomTo || room !== roomTo;
+    const moving =
+      legs.length > 0 || zoom !== zoomTo || room !== roomTo || decor.revealing;
     last = moving || precipitating ? now : undefined;
     if (moving || running || precipitating) wake();
   }
@@ -340,6 +347,11 @@ export function createStage(
   window.addEventListener('resize', resize);
 
   return {
+    /** 새로 얻은 장식을 하나씩 켠다. 여러 번 불러도 한 번만 켠다. */
+    lightDecor() {
+      decor.cue();
+      wake();
+    },
     render(app: App) {
       const state = app.screen === 'game' ? app.state : undefined;
       const scene: Scene = state?.phase ?? 'title';
@@ -358,6 +370,7 @@ export function createStage(
       const gear = gearOf(state?.owned ?? []);
       cookware.show(night, gear);
       upgrades.show(gear, night?.kitchen, light.glow);
+      decor.show(state, light.glow);
       rise = potRise(gear);
       burners.show(
         state !== undefined && brothsOf(state.owned).includes('pork'),

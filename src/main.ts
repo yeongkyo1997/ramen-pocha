@@ -44,6 +44,7 @@ const hud = createHud(hudRoot, {
     resumeSaved();
   },
   onRecord: store.seeEnding,
+  onRepayShown: () => stage.lightDecor(),
   onLeave: () => {
     if (store.clear()) show(titleScreen());
     else stepAside();

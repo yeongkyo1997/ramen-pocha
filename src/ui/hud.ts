@@ -38,6 +38,7 @@ export type Session = {
   saves(): boolean;
   onRecord(ending: Ending): void;
   onLeave(): void;
+  onRepayShown(): void;
 };
 
 const REDO = '오늘을 처음부터';
