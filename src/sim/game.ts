@@ -141,7 +141,7 @@ type Report = Pick<Night, 'sales' | 'reviews' | 'missed' | 'soldOut'>;
 
 export type ClosingPage = 'money' | 'reputation' | 'tomorrow';
 
-type Campaign = {
+export type Progress = {
   readonly day: number;
   readonly money: number;
   readonly repaid: number;
@@ -154,6 +154,9 @@ type Campaign = {
   readonly quality: Quality;
   readonly best: Readonly<Record<Topping, number | null>>;
 };
+
+/** `morning`은 그날 아침의 상태다. 오늘을 처음부터 할 때 여기로 돌아간다. */
+type Campaign = Progress & { readonly morning: Progress };
 
 export type CutSaid = {
   readonly word: CutWord | null;
@@ -224,6 +227,7 @@ export type Action =
   | { readonly kind: 'resume' }
   | { readonly kind: 'turnPage'; readonly page: ClosingPage }
   | { readonly kind: 'startNextDay' }
+  | { readonly kind: 'redoDay' }
   | { readonly kind: 'finish' }
   | { readonly kind: 'restart'; readonly seed: number };
 
@@ -236,49 +240,60 @@ const STARTING_QUALITY: Quality = {
   cutEgg: SUPPLIERS.wholesale.quality,
 };
 
-export const newCampaign = (seed: number): GameState => ({
-  day: 1,
-  money: START_MONEY,
-  repaid: 0,
-  credit: 0,
-  record: { bowls: 0, best: 0 },
-  reputation: 0,
-  rng: seed >>> 0,
-  stock: EMPTY_STOCK,
-  pot: null,
-  quality: STARTING_QUALITY,
-  best: { negi: null, egg: null },
+const progressOf = ({
+  day,
+  money,
+  repaid,
+  credit,
+  record,
+  reputation,
+  rng,
+  stock,
+  pot,
+  quality,
+  best,
+}: Progress): Progress => ({
+  day,
+  money,
+  repaid,
+  credit,
+  record,
+  reputation,
+  rng,
+  stock,
+  pot,
+  quality,
+  best,
+});
+
+const campaignOf = (campaign: Campaign): Campaign => ({
+  ...progressOf(campaign),
+  morning: campaign.morning,
+});
+
+export const dayStart = (morning: Progress): GameState => ({
+  ...progressOf(morning),
+  morning: progressOf(morning),
   phase: 'prep',
   slots: PREP_SLOTS,
   cutting: null,
   said: null,
 });
 
-const campaignOf = ({
-  day,
-  money,
-  repaid,
-  credit,
-  record,
-  reputation,
-  rng,
-  stock,
-  pot,
-  quality,
-  best,
-}: Campaign): Campaign => ({
-  day,
-  money,
-  repaid,
-  credit,
-  record,
-  reputation,
-  rng,
-  stock,
-  pot,
-  quality,
-  best,
-});
+export const newCampaign = (seed: number): GameState =>
+  dayStart({
+    day: 1,
+    money: START_MONEY,
+    repaid: 0,
+    credit: 0,
+    record: { bowls: 0, best: 0 },
+    reputation: 0,
+    rng: seed >>> 0,
+    stock: EMPTY_STOCK,
+    pot: null,
+    quality: STARTING_QUALITY,
+    best: { negi: null, egg: null },
+  });
 
 const isIdle = (state: GameState): state is Prep =>
   state.phase === 'prep' && !state.cutting;
@@ -365,16 +380,14 @@ export function reduce(state: GameState, action: Action): GameState {
         : state;
     case 'startNextDay':
       return state.phase === 'closing' && state.day < LAST_DAY
-        ? {
-            ...campaignOf(state),
+        ? dayStart({
+            ...progressOf(state),
             pot: state.pot && { ...state.pot, lit: false },
             day: state.day + 1,
-            phase: 'prep',
-            slots: PREP_SLOTS,
-            cutting: null,
-            said: null,
-          }
+          })
         : state;
+    case 'redoDay':
+      return canRedoDay(state) ? dayStart(state.morning) : state;
     case 'finish':
       return state.phase === 'closing' && state.day === LAST_DAY
         ? { ...campaignOf(state), phase: 'ending' }
@@ -387,6 +400,11 @@ export function reduce(state: GameState, action: Action): GameState {
     }
   }
 }
+
+const canRedoDay = (state: GameState) =>
+  isIdle(state) ||
+  (state.phase === 'service' && state.night.paused) ||
+  state.phase === 'closing';
 
 export const isRunning = (state: GameState): state is Service =>
   state.phase === 'service' && !state.night.paused;
@@ -425,7 +443,7 @@ function delivered(
   state: Prep,
   order: Order,
   from: SupplierId,
-): Pick<Campaign, 'stock' | 'quality'> {
+): Pick<Progress, 'stock' | 'quality'> {
   const stock = { ...state.stock };
   const quality = { ...state.quality };
   for (const item of INGREDIENTS) {
