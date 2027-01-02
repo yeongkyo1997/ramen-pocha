@@ -5,6 +5,7 @@ import {
   COOK_FADE_MS,
   COOK_SHARE_OF_NOODLE,
   CUT,
+  type CutQuality,
   GRADE_LEAST,
   INGREDIENT_QUALITY,
   NOODLE_GOOD_MS,
@@ -35,6 +36,7 @@ type Cause = {
   readonly reason: Reason;
   readonly skill: number;
   readonly points: number;
+  readonly quality?: number;
 };
 
 const unit = (value: number) => Math.min(Math.max(value, 0), 1);
@@ -79,7 +81,18 @@ function brothCause(ms: number): Cause {
   };
 }
 
-function toppingCause({ toppings }: ReadyBowl): Cause {
+function toppingQuality({ toppings }: ReadyBowl, quality: CutQuality) {
+  const count = TOPPINGS.reduce((sum, topping) => sum + toppings[topping], 0);
+  return count === 0
+    ? INGREDIENT_QUALITY
+    : TOPPINGS.reduce(
+        (sum, topping) => sum + toppings[topping] * quality[CUT[topping]],
+        0,
+      ) / count;
+}
+
+function toppingCause(bowl: ReadyBowl, quality: CutQuality): Cause {
+  const { toppings } = bowl;
   const wrong = TOPPINGS.reduce(
     (sum, topping) =>
       sum + Math.abs(toppings[topping] - (SOY_RAMEN[CUT[topping]] ?? 0)),
@@ -89,6 +102,7 @@ function toppingCause({ toppings }: ReadyBowl): Cause {
     reason: 'topping',
     skill: unit(1 - WRONG_TOPPING_LOSS * wrong),
     points: PART_POINTS.topping,
+    quality: toppingQuality(bowl, quality),
   };
 }
 
@@ -96,18 +110,23 @@ const lost = ({ skill, points }: Cause) => points * SKILL_SHARE * (1 - skill);
 
 const withoutFloatError = (points: number) => Math.round(points * 1e6) / 1e6;
 
-export function gradeBowl(bowl: ReadyBowl): Graded {
+export function gradeBowl(bowl: ReadyBowl, cutQuality: CutQuality): Graded {
   const causes = [
     cookCause(cookedMs(bowl.noodle)),
     waterCause(bowl.noodle.drainMs),
     brothCause(bowl.brothMs),
-    toppingCause(bowl),
+    toppingCause(bowl, cutQuality),
   ];
-  const full = causes.reduce((sum, { points }) => sum + points, 0);
-  const quality = (1 - SKILL_SHARE) * (INGREDIENT_QUALITY / 100);
   const score = withoutFloatError(
-    full * (SKILL_SHARE + quality) -
-      causes.reduce((sum, cause) => sum + lost(cause), 0),
+    causes.reduce(
+      (sum, cause) =>
+        sum +
+        cause.points *
+          (SKILL_SHARE +
+            (1 - SKILL_SHARE) * ((cause.quality ?? INGREDIENT_QUALITY) / 100)) -
+        lost(cause),
+      0,
+    ),
   );
   const [worst] = causes
     .filter((cause) => withoutFloatError(lost(cause)) > 0)

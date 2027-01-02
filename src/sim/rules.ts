@@ -35,6 +35,21 @@ export const SOY_RAMEN: Partial<Stock> = {
 
 export const TOPPINGS: readonly Topping[] = ['negi', 'egg'];
 
+export type CutQuality = Readonly<Record<'cutNegi' | 'cutEgg', number>>;
+
+export const NEGI_SLICES = 14;
+export const NEGI_SLICE_WIDTH = 20;
+export const THICKNESS_SLACK = 0.12;
+export const THICKNESS_LOSS = 150;
+export const EGGS_PER_CUT = 3;
+export const EGG_TAPS = 3;
+export const TORN_SIDE = 38;
+export const TORN_MS = 90;
+export const TORN_LOSS = 8;
+export const QUALITY_LOSS_PER_POINT = 0.3;
+export const DELEGATE_LEAST = 70;
+export const DELEGATE_SHARE = 0.9;
+
 export const TIP_BEST = 1_500;
 
 export const INGREDIENT_QUALITY = 75;
