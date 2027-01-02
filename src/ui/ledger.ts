@@ -1,0 +1,142 @@
+import type { Action, GameState } from '../sim/game';
+import { BUNDLES, guestsPerNight, type Ingredient } from '../sim/rules';
+import {
+  NO_ORDER,
+  type Order,
+  orderCost,
+  sellable,
+  suggestOrder,
+} from '../sim/stock';
+import { button, element, setText, won } from './dom';
+
+type Row = {
+  readonly name: string;
+  readonly bundle: string;
+  readonly have: (stock: GameState['stock']) => string;
+};
+
+const ROWS: Readonly<Record<Ingredient, Row>> = {
+  noodle: {
+    name: '면',
+    bundle: `${BUNDLES.noodle.amount}그릇분`,
+    have: (stock) => `${stock.noodle}그릇분`,
+  },
+  negi: {
+    name: '파',
+    bundle: `${BUNDLES.negi.amount}개`,
+    have: (stock) => `생 ${stock.negi} · 손질 ${stock.cutNegi}`,
+  },
+  egg: {
+    name: '달걀',
+    bundle: `${BUNDLES.egg.amount}개`,
+    have: (stock) => `생 ${stock.egg} · 손질 ${stock.cutEgg}`,
+  },
+  bone: {
+    name: '뼈',
+    bundle: `${BUNDLES.bone.amount}솥분`,
+    have: (stock) => `${stock.bone}솥분 · 육수 ${stock.broth}그릇`,
+  },
+};
+
+export function createLedger(
+  root: HTMLElement,
+  dispatch: (action: Action) => void,
+  close: () => void,
+) {
+  const sheet = element('div', 'sheet', root);
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', '장부');
+  const head = element('div', 'sheet-head', sheet);
+  const title = element('p', '', head);
+  button('닫기', close, head, 'ghost');
+  const rows = element('div', 'rows', sheet);
+  const warning = element(
+    'p',
+    'short',
+    sheet,
+    '돈이 모자라 살 수 있는 만큼만 채웠어요',
+  );
+  const foot = element('div', 'sheet-foot', sheet);
+  const total = element('p', '', foot);
+  const buy = button(
+    '사기',
+    () => dispatch({ kind: 'buy', order: draft }),
+    foot,
+  );
+
+  let draft: Order = NO_ORDER;
+  let money = 0;
+  let filledFor = '';
+
+  const lines = (Object.keys(ROWS) as Ingredient[]).map((item) => {
+    const { name, bundle } = ROWS[item];
+    const row = element('div', 'row', rows);
+    const info = element('div', 'info', row);
+    element(
+      'strong',
+      '',
+      info,
+      `${name} ${bundle} ${won(BUNDLES[item].price)}`,
+    );
+    const have = element('span', '', info);
+    const stepper = element('div', 'stepper', row);
+    const change = (by: number) => {
+      draft = { ...draft, [item]: draft[item] + by };
+      paint();
+    };
+    const less = button('−', () => change(-1), stepper, 'ghost');
+    less.setAttribute('aria-label', `${name} 한 묶음 빼기`);
+    const count = element('output', '', stepper);
+    const more = button('+', () => change(1), stepper, 'ghost');
+    more.setAttribute('aria-label', `${name} 한 묶음 더하기`);
+    return { item, have, less, count, more };
+  });
+
+  function paint() {
+    const cost = orderCost(draft);
+    for (const { item, less, count, more } of lines) {
+      setText(count, String(draft[item]));
+      less.disabled = draft[item] === 0;
+      more.disabled = cost + BUNDLES[item].price > money;
+    }
+    setText(total, `합계 ${won(cost)}`);
+    buy.disabled = cost === 0;
+  }
+
+  return {
+    render(state: GameState, open: boolean) {
+      sheet.hidden = !open;
+      const key = JSON.stringify([state.day, state.money, state.stock]);
+      if (key !== filledFor) {
+        filledFor = key;
+        const suggestion = suggestOrder(state);
+        draft = suggestion.order;
+        warning.hidden = !suggestion.short;
+      }
+      money = state.money;
+      setText(
+        title,
+        `도매상 · 예상 손님 ${guestsPerNight(state.day)}명 · ${won(money)}`,
+      );
+      for (const { item, have } of lines)
+        setText(have, `있는 것: ${ROWS[item].have(state.stock)}`);
+      paint();
+    },
+  };
+}
+
+export function createNote(root: HTMLElement) {
+  const note = element('div', 'note', root);
+  const bowls = element('p', '', note);
+  const left = element('p', '', note);
+  return {
+    render({ stock }: GameState, open: boolean) {
+      note.hidden = !open;
+      setText(bowls, `라멘 ${sellable(stock)}그릇`);
+      setText(
+        left,
+        `면 ${stock.noodle} · 파 ${stock.cutNegi}\n달걀 ${stock.cutEgg} · 육수 ${stock.broth}`,
+      );
+    },
+  };
+}

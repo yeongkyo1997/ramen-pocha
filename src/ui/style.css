@@ -63,7 +63,21 @@ body {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.badge {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 1px 8px;
+  border: 1px solid #ffd36b;
+  border-radius: 999px;
+  background: #12141fcc;
+  color: #ffd36b;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 #hud .actions button {
@@ -126,6 +140,185 @@ body {
 
 #hud .earned {
   font-size: 26px;
+}
+
+#hud button.ghost {
+  background: #2f3347;
+}
+
+#hud button.ghost:disabled {
+  color: #8a8d99;
+}
+
+.panel {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #12141fe6;
+  pointer-events: auto;
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#hud .panel p {
+  font-size: 15px;
+}
+
+.slots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pip {
+  width: 10px;
+  height: 14px;
+  border-radius: 2px;
+  background: #ffd36b;
+}
+
+.pip.used {
+  background: #4a4a55;
+}
+
+.jobs {
+  display: flex;
+  gap: 8px;
+}
+
+#hud .job {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  padding: 8px 4px;
+}
+
+.job small {
+  font-size: 12px;
+}
+
+.note {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff3df;
+  color: #23180a;
+  white-space: pre-line;
+}
+
+#hud .note p {
+  font-size: 14px;
+  text-shadow: none;
+}
+
+.sheet {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: #12141ff7;
+  pointer-events: auto;
+}
+
+#hud .sheet p {
+  font-size: 15px;
+}
+
+.sheet-head,
+.sheet-foot,
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rows {
+  display: grid;
+  gap: 8px;
+}
+
+.info {
+  display: grid;
+  font-size: 14px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper output {
+  min-width: 1.5em;
+  font-weight: 700;
+  text-align: center;
+}
+
+#hud .short {
+  color: #ffd36b;
+}
+
+#hud .sheet-foot button {
+  min-width: 120px;
+}
+
+@media (orientation: landscape) {
+  .panel {
+    left: auto;
+    width: 150px;
+  }
+
+  .panel-head,
+  .jobs {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rows {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 24px;
+  }
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #12141f99;
+  pointer-events: auto;
+}
+
+.confirm {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 10px;
+  background: #12141f;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.choices {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
 }
 
 .cover {
