@@ -1,4 +1,6 @@
+import type { SoundSettings } from '../sim/save';
 import { type Chime, type Cue, type SoundName, VARIANT_COUNTS } from './cues';
+import { BEDS, type BedName, type Soundscape, type Track } from './soundscape';
 
 const NON_OVERLAPPING: ReadonlySet<SoundName> = new Set(['drum-table']);
 
@@ -23,26 +25,63 @@ const CHIMES: Readonly<
   },
 };
 
-const FADE_SECONDS = 0.05;
+const POUR_FADE_SECONDS = 0.05;
+const CROSSFADE_TAU = 0.4;
+const MUSIC_VOLUME = 0.5;
+
+type Loop = { source: AudioBufferSourceNode; gain: GainNode; level: number };
+
+function fadeAndGetSeconds(
+  name: BedName | 'music',
+  gain: AudioParam,
+  to: number,
+  at: number,
+) {
+  if (name !== 'pour') {
+    gain.setTargetAtTime(to, at, CROSSFADE_TAU);
+    return CROSSFADE_TAU * 5;
+  }
+  if (to > 0) {
+    gain.setValueAtTime(to, at);
+    return 0;
+  }
+  gain.setValueAtTime(gain.value, at);
+  gain.linearRampToValueAtTime(0, at + POUR_FADE_SECONDS);
+  return POUR_FADE_SECONDS;
+}
 
 export function createAudio(base: string) {
   let context: AudioContext | undefined;
   let bus: GainNode | undefined;
-  let enabled = true;
+  let musicBus: GainNode | undefined;
+  let enabled: SoundSettings = { music: true, sfx: true };
   let running = true;
-  let wanted: SoundName | null = null;
-  let loop: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
+  let wanted: Soundscape = { music: null, beds: {} };
+  let track: Track | null = null;
+  let music: Loop | undefined;
+  let musicTurn = 0;
+  const beds = new Map<BedName, Loop>();
   const buffers = new Map<string, AudioBuffer>();
   const turns = new Map<SoundName, number>();
   const busyUntil = new Map<SoundName, number>();
-
-  async function load(into: AudioContext, key: string) {
+  async function decode(
+    into: AudioContext,
+    path: string,
+    stillWanted = () => true,
+  ) {
     try {
-      const response = await fetch(`${base}sfx/${key}.mp3`);
+      const response = await fetch(`${base}${path}.mp3`);
       if (!response.ok) return;
       const data = await response.arrayBuffer();
-      buffers.set(key, await into.decodeAudioData(data));
+      if (stillWanted()) return await into.decodeAudioData(data);
     } catch {}
+  }
+
+  async function load(into: AudioContext, key: string) {
+    const buffer = await decode(into, `sfx/${key}`);
+    if (!buffer) return;
+    buffers.set(key, buffer);
+    syncBeds();
   }
 
   function sync() {
@@ -50,12 +89,17 @@ export function createAudio(base: string) {
     void (running ? context.resume() : context.suspend());
   }
 
-  function source(into: AudioContext, buffer: AudioBuffer, volume: number) {
+  function source(
+    into: AudioContext,
+    buffer: AudioBuffer,
+    volume: number,
+    to = bus as GainNode,
+  ) {
     const node = into.createBufferSource();
     const gain = into.createGain();
     node.buffer = buffer;
     gain.gain.value = volume;
-    node.connect(gain).connect(bus as GainNode);
+    node.connect(gain).connect(to);
     return { source: node, gain };
   }
 
@@ -91,21 +135,67 @@ export function createAudio(base: string) {
     }
   }
 
-  function stopLoop() {
-    if (!context || !loop) return;
-    const end = context.currentTime + FADE_SECONDS;
-    loop.gain.gain.linearRampToValueAtTime(0, end);
-    loop.source.stop(end);
-    loop = undefined;
-  }
-
-  function startLoop() {
-    if (!context || loop || !wanted) return;
-    const buffer = buffers.get(`${wanted}_0`);
-    if (!buffer) return;
-    loop = source(context, buffer, 1);
+  function startLoop(into: AudioContext, buffer: AudioBuffer, to?: GainNode) {
+    const loop = { ...source(into, buffer, 0, to), level: 0 };
     loop.source.loop = true;
     loop.source.start();
+    return loop;
+  }
+
+  function setLevel(name: BedName | 'music', loop: Loop, level: number) {
+    if (!context || loop.level === level) return;
+    loop.level = level;
+    fadeAndGetSeconds(name, loop.gain.gain, level, context.currentTime);
+  }
+
+  function stopLoop(name: BedName | 'music', { source, gain }: Loop) {
+    if (!context) return;
+    const at = context.currentTime;
+    source.stop(at + fadeAndGetSeconds(name, gain.gain, 0, at));
+  }
+
+  function syncBeds() {
+    if (!context) return;
+    for (const [name, loop] of beds)
+      if (wanted.beds[name] === undefined) {
+        stopLoop(name, loop);
+        beds.delete(name);
+      }
+    for (const name of BEDS) {
+      const level = wanted.beds[name];
+      if (level === undefined) continue;
+      let loop = beds.get(name);
+      if (!loop) {
+        const buffer = buffers.get(`${name}_0`);
+        if (!buffer) continue;
+        loop = startLoop(context, buffer);
+        beds.set(name, loop);
+      }
+      setLevel(name, loop, level);
+    }
+  }
+
+  // 곡 하나를 풀면 45MB쯤이라 지금 곡만 들고 있는다.
+  function syncMusic() {
+    if (!context || wanted.music === track) return;
+    if (music) stopLoop('music', music);
+    music = undefined;
+    track = wanted.music;
+    musicTurn += 1;
+    if (track) void playTrack(context, track, musicTurn);
+  }
+
+  async function playTrack(into: AudioContext, name: Track, turn: number) {
+    const stillWanted = () => turn === musicTurn;
+    const buffer = await decode(into, `music/${name}`, stillWanted);
+    if (!buffer || !stillWanted()) return;
+    music = startLoop(into, buffer, musicBus);
+    setLevel('music', music, MUSIC_VOLUME);
+  }
+
+  function applySettings() {
+    if (bus) bus.gain.value = enabled.sfx ? 1 : 0;
+    if (musicBus) musicBus.gain.value = enabled.music ? 1 : 0;
   }
 
   return {
@@ -115,17 +205,21 @@ export function createAudio(base: string) {
         const made = new AudioContext();
         context = made;
         bus = made.createGain();
-        bus.gain.value = enabled ? 1 : 0;
         bus.connect(made.destination);
+        musicBus = made.createGain();
+        musicBus.connect(made.destination);
+        applySettings();
         for (const [name, count] of Object.entries(VARIANT_COUNTS))
           for (let index = 0; index < count; index += 1)
             void load(made, `${name}_${index}`);
+        for (const name of BEDS) void load(made, `${name}_0`);
+        syncMusic();
       }
       sync();
     },
-    setEnabled(next: boolean) {
+    setEnabled(next: SoundSettings) {
       enabled = next;
-      if (bus) bus.gain.value = next ? 1 : 0;
+      applySettings();
     },
     setRunning(next: boolean) {
       if (next === running) return;
@@ -139,10 +233,10 @@ export function createAudio(base: string) {
       if ('chime' in cue) playChime(context, cue.chime, at);
       else playSound(context, cue.sound, at, cue.volume ?? 1);
     },
-    loop(name: SoundName | null) {
-      if (name !== wanted) stopLoop();
-      wanted = name;
-      startLoop();
+    setSoundscape(next: Soundscape) {
+      wanted = next;
+      syncBeds();
+      syncMusic();
     },
   };
 }

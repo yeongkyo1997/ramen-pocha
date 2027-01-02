@@ -1,4 +1,5 @@
 import type { CutWord } from '../sim/cutting';
+import type { Ending } from '../sim/debt';
 import { bowlTotal, type GameState } from '../sim/game';
 import {
   BASKET_INDEXES,
@@ -16,6 +17,7 @@ import {
   TOPPINGS,
   type Topping,
 } from '../sim/rules';
+import type { EndingSoundState } from '../stage/ending';
 import { FIDGET_MS } from '../stage/gesture';
 
 export const VARIANT_COUNTS = {
@@ -23,7 +25,6 @@ export const VARIANT_COUNTS = {
   shake: 3,
   'noodle-bowl': 2,
   boil: 2,
-  pour: 1,
   'topping-pa': 3,
   'topping-egg': 2,
   'topping-chashu': 2,
@@ -46,6 +47,9 @@ export const VARIANT_COUNTS = {
   hour: 1,
   tap: 2,
   page: 3,
+  'lantern-on': 2,
+  'lantern-off': 2,
+  shutter: 2,
 } as const;
 
 export type SoundName = keyof typeof VARIANT_COUNTS;
@@ -99,10 +103,26 @@ const TOPPING_SOUND: Readonly<Record<Topping, SoundName>> = {
 const bonesCues = (prev: GameState, next: GameState): Cue[] =>
   next.stock.bone < prev.stock.bone ? [{ sound: 'bones' }] : [];
 
-export const loopOf = (state: GameState): SoundName | null =>
-  state.phase === 'service' && state.night.kitchen.hold?.kind === 'pour'
-    ? 'pour'
-    : null;
+const LANTERN_CUE: Readonly<
+  Record<Ending, { readonly sound: SoundName; readonly toward: 1 | -1 }>
+> = {
+  unpaid: { sound: 'lantern-off', toward: -1 },
+  paid: { sound: 'lantern-on', toward: 1 },
+  shop: { sound: 'lantern-on', toward: 1 },
+};
+
+export function endingCues(
+  prev: EndingSoundState,
+  next: EndingSoundState,
+): Cue[] {
+  const { sound, toward } = LANTERN_CUE[next.ending];
+  const cues: Cue[] = [];
+  const changed = (next.litLanterns - prev.litLanterns) * toward > 0;
+  if (changed && next.brightness > 0) cues.push({ sound });
+  if (prev.shutterRaised === 0 && next.shutterRaised > 0)
+    cues.push({ sound: 'shutter' });
+  return cues;
+}
 
 const sameDay = (prev: GameState, next: GameState) =>
   prev.morning === next.morning;

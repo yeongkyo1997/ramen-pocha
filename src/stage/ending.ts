@@ -42,6 +42,13 @@ export type EndingFrame = {
   readonly visitors: readonly Visitor[];
 };
 
+export type EndingSoundState = {
+  readonly ending: Ending;
+  readonly litLanterns: number;
+  readonly shutterRaised: number;
+  readonly brightness: number;
+};
+
 type Track = readonly (readonly [seconds: number, value: number])[];
 
 type Script = {

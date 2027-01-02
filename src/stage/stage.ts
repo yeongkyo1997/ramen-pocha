@@ -18,6 +18,7 @@ import { createDecor } from './decor';
 import {
   type Crowd,
   crowdOf,
+  type EndingSoundState,
   endingFrame,
   MOMENT_MS,
   RECORD_MOMENT,
@@ -149,7 +150,19 @@ type Listeners = {
   onTime(ms: number): void;
   onDraw(placement: Placement): void;
   coveredByPanel(): { readonly right: number; readonly bottom: number };
+  onEndingChange(prev: EndingSoundState, next: EndingSoundState): void;
 };
+
+const POCHA_LANTERNS = 4;
+const SHOP_LANTERNS = 4;
+
+const lanternLevels = (share: number, count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    THREE.MathUtils.clamp(share * count - i, 0, 1),
+  );
+
+const litIn = (levels: readonly number[]) =>
+  levels.filter((level) => level >= 0.5).length;
 
 function boilingOf(
   state: GameState | undefined,
@@ -223,6 +236,7 @@ export function createStage(
   let ending: { outcome: Ending; crowd: Crowd } | undefined;
   let moment = 0;
   let endingMs = 0;
+  let sight: EndingSoundState | undefined;
   let shown: Scene | undefined;
   let weather = WEATHERS.clear;
   let blend = 0;
@@ -267,8 +281,15 @@ export function createStage(
     if (t === 1) travel(legs.slice(1));
   }
 
+  function report(next: EndingSoundState) {
+    const prev = sight;
+    sight = next;
+    if (prev) listeners.onEndingChange(prev, next);
+  }
+
   function drawEnding(wide: boolean) {
     if (!ending) {
+      sight = undefined;
       canvas.style.filter = '';
       visitors.show([], 0);
       for (const node of cart) node.visible = true;
@@ -283,12 +304,27 @@ export function createStage(
     street.show(lighting.ending, frame.ground);
     visitors.show(frame.visitors, endingMs / 1000);
     if (frame.showsCaughtUpDecor) decor.cue();
-    const count = 4 + decor.lanterns;
-    const levels = Array.from({ length: count }, (_, i) =>
-      THREE.MathUtils.clamp(frame.litShare * count - i, 0, 1),
+    const levels = lanternLevels(
+      frame.litShare,
+      POCHA_LANTERNS + decor.lanterns,
     );
-    pocha.lightLanterns(levels.slice(0, 4));
-    decor.lightLanterns(levels.slice(4), lighting.ending.glow, frame.litShare);
+    pocha.lightLanterns(levels.slice(0, POCHA_LANTERNS));
+    decor.lightLanterns(
+      levels.slice(POCHA_LANTERNS),
+      lighting.ending.glow,
+      frame.litShare,
+    );
+    const litLanterns = {
+      pocha: litIn(levels),
+      emptyLot: 0,
+      shop: litIn(lanternLevels(frame.litShare, SHOP_LANTERNS)),
+    }[frame.place];
+    report({
+      ending: ending.outcome,
+      litLanterns,
+      shutterRaised: frame.shutterRaised,
+      brightness: frame.brightness,
+    });
   }
 
   function draw() {
@@ -410,7 +446,10 @@ export function createStage(
     playMoment(index: number) {
       moment = index;
       endingMs = index * MOMENT_MS;
-      if (index === 0) decor.hideCaughtUpDecor();
+      if (index === 0) {
+        decor.hideCaughtUpDecor();
+        sight = undefined;
+      }
       wake();
     },
     render(app: App) {

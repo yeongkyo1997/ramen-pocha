@@ -53,7 +53,7 @@ export function createTitle(
     'p',
     'credits',
     panel,
-    '만든 것들 · 효과음 Stable Audio 3 Small SFX (Stability AI)',
+    '만든 것들 · 효과음 Stable Audio 3 Small SFX (Stability AI) · 음악 ACE Music V1 Flash',
   );
   const confirm = createConfirm(root, {
     name: '새로 시작 확인',
