@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type GameState, isRunning, type Phase } from '../sim/game';
+import type { Topping } from '../sim/rules';
 import { applyPose, fitPose, mixPose, type View, views } from './camera';
 import { type Box, createCookware, HIT_BOXES } from './cookware';
 import { createGuests } from './guests';
@@ -49,6 +50,7 @@ export type Placement = {
   readonly baskets: readonly ScreenRect[];
   readonly bowls: readonly ScreenRect[];
   readonly pot: ScreenRect;
+  readonly tubs: Readonly<Record<Topping, ScreenRect>>;
 };
 
 type Listeners = {
@@ -147,6 +149,10 @@ export function createStage(
       baskets: HIT_BOXES.baskets.map(around),
       bowls: HIT_BOXES.bowls.map(around),
       pot: around(HIT_BOXES.pot),
+      tubs: {
+        negi: around(HIT_BOXES.tubs.negi),
+        egg: around(HIT_BOXES.tubs.egg),
+      },
     });
   }
 

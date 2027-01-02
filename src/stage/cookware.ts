@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Night } from '../sim/game';
 import { brothIncludingPour } from '../sim/kitchen';
-import { BROTH_MAX_MS } from '../sim/rules';
+import { BROTH_MAX_MS, TOPPINGS, type Topping } from '../sim/rules';
 
 type Point = readonly [x: number, y: number, z: number];
 export type Box = readonly [min: Point, max: Point];
@@ -10,6 +10,21 @@ const BOWL_X = [0.24, -0.08, -0.4] as const;
 const BOWL_Y = [0.754, 0.776, 0.754] as const;
 const BOWL_Z = -0.51;
 const LIFT = 0.09;
+const TOPPING_SPOTS: Readonly<
+  Record<Topping, readonly (readonly [number, number])[]>
+> = {
+  negi: [
+    [-0.035, -0.015],
+    [-0.02, 0.035],
+    [-0.06, 0.025],
+  ],
+  egg: [
+    [0.035, -0.015],
+    [0.025, 0.04],
+    [0.065, 0.02],
+  ],
+};
+const TOPPING_MIN_Y = 0.058;
 const SCREEN_LEFT_TO_RIGHT = ['right', 'left'] as const;
 
 const basketBox = (x: number): Box => [
@@ -19,6 +34,16 @@ const basketBox = (x: number): Box => [
 
 export const HIT_BOXES = {
   baskets: [basketBox(0.639), basketBox(0.324)],
+  tubs: {
+    negi: [
+      [-0.022, 0.766, -0.31],
+      [0.166, 0.874, -0.12],
+    ],
+    egg: [
+      [-0.355, 0.766, -0.31],
+      [-0.209, 0.878, -0.12],
+    ],
+  } satisfies Record<Topping, Box>,
   bowls: BOWL_X.map(
     (x): Box => [
       [x - 0.11, 0.754, BOWL_Z - 0.11],
@@ -55,6 +80,46 @@ export function createCookware(pocha: THREE.Object3D) {
   const nest = new THREE.TorusKnotGeometry(0.038, 0.012, 64, 5, 3, 7);
   const disc = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
 
+  const green = new THREE.MeshStandardMaterial({ color: 0x4f9a3a });
+  const white = new THREE.MeshStandardMaterial({ color: 0xfbf6e6 });
+  const yolk = new THREE.MeshStandardMaterial({ color: 0xf29a1f });
+  const ringCut = new THREE.TorusGeometry(0.011, 0.005, 5, 10).rotateX(
+    Math.PI / 2,
+  );
+  const halfEgg = new THREE.SphereGeometry(
+    0.027,
+    14,
+    8,
+    0,
+    Math.PI * 2,
+    0,
+    Math.PI / 2,
+  ).scale(1, 0.6, 1.25);
+  const yolkTop = new THREE.SphereGeometry(0.014, 10, 6).scale(1, 0.4, 1);
+  const serving: Readonly<Record<Topping, () => THREE.Object3D>> = {
+    negi: () => {
+      const pile = new THREE.Group();
+      for (const [x, y, z] of [
+        [0, 0.004, 0],
+        [0.018, 0.005, 0.01],
+        [-0.004, 0.006, 0.02],
+        [0.012, 0.01, 0.006],
+      ] as const) {
+        const piece = new THREE.Mesh(ringCut, green);
+        piece.position.set(x, y, z);
+        pile.add(piece);
+      }
+      return pile;
+    },
+    egg: () => {
+      const half = new THREE.Group();
+      const center = new THREE.Mesh(yolkTop, yolk);
+      center.position.y = 0.016;
+      half.add(new THREE.Mesh(halfEgg, white), center);
+      return half;
+    },
+  };
+
   const bowls = BOWL_X.map((x, seat) => {
     const group = new THREE.Group();
     group.position.set(x, BOWL_Y[seat] ?? 0, BOWL_Z);
@@ -64,8 +129,17 @@ export function createCookware(pocha: THREE.Object3D) {
     noodle.scale.z = 0.6;
     const broth = new THREE.Mesh(disc, soup);
     group.add(new THREE.Mesh(shell, china), noodle, broth);
+    const toppings = TOPPINGS.map((topping) => ({
+      topping,
+      pieces: TOPPING_SPOTS[topping].map(([dx, dz]) => {
+        const piece = serving[topping]();
+        piece.position.set(dx, 0, dz);
+        group.add(piece);
+        return piece;
+      }),
+    }));
     root.add(group);
-    return { noodle, broth };
+    return { noodle, broth, toppings };
   });
 
   const ring = new THREE.Mesh(
@@ -103,13 +177,19 @@ export function createCookware(pocha: THREE.Object3D) {
       });
       if (!night || !kitchen) return;
       const { elapsed } = night;
-      for (const [seat, { noodle, broth }] of bowls.entries()) {
+      for (const [seat, { noodle, broth, toppings }] of bowls.entries()) {
         const index = seat as 0 | 1 | 2;
         noodle.visible = Boolean(kitchen.bowls[index].noodle);
         const full = brothIncludingPour(kitchen, index, elapsed) / BROTH_MAX_MS;
         broth.visible = full > 0;
         broth.position.y = 0.012 + 0.068 * full;
         broth.scale.setScalar(0.064 + 0.041 * full);
+        const surface = Math.max(broth.position.y, TOPPING_MIN_Y);
+        for (const { topping, pieces } of toppings)
+          for (const [count, piece] of pieces.entries()) {
+            piece.visible = count < kitchen.bowls[index].toppings[topping];
+            piece.position.y = surface;
+          }
       }
       const { selected } = kitchen;
       ring.visible = selected !== null;
