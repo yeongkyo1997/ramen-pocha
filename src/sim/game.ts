@@ -1,14 +1,21 @@
 import { nextRandom } from './rng';
 import {
   ARRIVAL_WEIGHTS,
+  BUNDLES,
+  CUT,
   EATING_MS,
   GAME_HOUR_MS,
   guestsPerNight,
   nightMs,
   PATIENCE_MS,
+  POT_SERVINGS,
+  PREP_SLOTS,
   SOY_RAMEN_PRICE,
   START_MONEY,
+  type Stock,
+  type Topping,
 } from './rules';
+import { EMPTY_STOCK, type Order, orderCost, sellable, useBowl } from './stock';
 
 export type SeatIndex = 0 | 1 | 2;
 
@@ -32,19 +39,24 @@ type Campaign = {
   readonly day: number;
   readonly money: number;
   readonly rng: number;
+  readonly stock: Stock;
 };
 
 export type GameState = Campaign &
   (
-    | { readonly phase: 'prep' }
+    | { readonly phase: 'prep'; readonly slots: number }
     | { readonly phase: 'service'; readonly night: Night }
     | { readonly phase: 'closing'; readonly earned: number }
   );
 
 export type Phase = GameState['phase'];
+type Prep = Extract<GameState, { phase: 'prep' }>;
 type Service = Extract<GameState, { phase: 'service' }>;
 
 export type Action =
+  | { readonly kind: 'buy'; readonly order: Order }
+  | { readonly kind: 'prep'; readonly ingredient: Topping }
+  | { readonly kind: 'boilBroth' }
   | { readonly kind: 'openShop' }
   | { readonly kind: 'tick'; readonly ms: number }
   | { readonly kind: 'serve'; readonly seat: SeatIndex }
@@ -57,12 +69,20 @@ export const newCampaign = (seed: number): GameState => ({
   day: 1,
   money: START_MONEY,
   rng: seed >>> 0,
+  stock: EMPTY_STOCK,
   phase: 'prep',
+  slots: PREP_SLOTS,
 });
 
 /** 현재 상태에서 할 수 없는 행동이면 같은 state 객체를 그대로 돌려준다. */
 export function reduce(state: GameState, action: Action): GameState {
   switch (action.kind) {
+    case 'buy':
+      return state.phase === 'prep' ? buy(state, action.order) : state;
+    case 'prep':
+      return state.phase === 'prep' ? cut(state, action.ingredient) : state;
+    case 'boilBroth':
+      return state.phase === 'prep' ? boilBroth(state) : state;
     case 'openShop':
       return state.phase === 'prep' ? openShop(state) : state;
     case 'tick':
@@ -89,7 +109,9 @@ export function reduce(state: GameState, action: Action): GameState {
             day: state.day + 1,
             money: state.money,
             rng: state.rng,
+            stock: state.stock,
             phase: 'prep',
+            slots: PREP_SLOTS,
           }
         : state;
     default: {
@@ -102,12 +124,65 @@ export function reduce(state: GameState, action: Action): GameState {
 export const isRunning = (state: GameState): state is Service =>
   state.phase === 'service' && !state.night.paused;
 
-function openShop({ day, money, rng }: Campaign): GameState {
+function buy(state: Prep, order: Order): GameState {
+  const counts = Object.values(order);
+  const cost = orderCost(order);
+  if (
+    !counts.every((count) => Number.isInteger(count) && count >= 0) ||
+    cost === 0 ||
+    cost > state.money
+  )
+    return state;
+  const { stock } = state;
+  return {
+    ...state,
+    money: state.money - cost,
+    stock: {
+      ...stock,
+      noodle: stock.noodle + order.noodle * BUNDLES.noodle.amount,
+      negi: stock.negi + order.negi * BUNDLES.negi.amount,
+      egg: stock.egg + order.egg * BUNDLES.egg.amount,
+      bone: stock.bone + order.bone * BUNDLES.bone.amount,
+    },
+  };
+}
+
+function cut(state: Prep, ingredient: Topping): GameState {
+  const { slots, stock } = state;
+  const count = Math.min(stock[ingredient], BUNDLES[ingredient].amount);
+  if (slots === 0 || count === 0) return state;
+  const done = CUT[ingredient];
+  return {
+    ...state,
+    slots: slots - 1,
+    stock: {
+      ...stock,
+      [ingredient]: stock[ingredient] - count,
+      [done]: stock[done] + count,
+    },
+  };
+}
+
+function boilBroth(state: Prep): GameState {
+  const { slots, stock } = state;
+  if (slots === 0 || stock.bone === 0 || stock.broth >= POT_SERVINGS)
+    return state;
+  return {
+    ...state,
+    slots: slots - 1,
+    stock: { ...stock, bone: stock.bone - 1, broth: POT_SERVINGS },
+  };
+}
+
+function openShop({ day, money, rng, stock }: Prep): GameState {
+  if (sellable(stock) === 0)
+    return { day, money, rng, stock, phase: 'closing', earned: 0 };
   const [arrivals, next] = drawArrivals(day, rng);
   return {
     day,
     money,
     rng: next,
+    stock,
     phase: 'service',
     night: {
       elapsed: 0,
@@ -189,7 +264,13 @@ function serve(state: Service, index: SeatIndex): GameState {
       ? { kind: 'eating', leavesAt: night.elapsed + EATING_MS }
       : seat,
   );
-  return { ...state, night: { ...night, seats } };
+  const stock = useBowl(state.stock);
+  const served = { ...night, seats };
+  return {
+    ...state,
+    stock,
+    night: sellable(stock) > 0 ? served : soldOut(served),
+  };
 }
 
 const mapSeats = (
@@ -203,13 +284,21 @@ const lastCall = (night: Night): Night => ({
   arrivals: [],
 });
 
+const soldOut = (night: Night): Night =>
+  lastCall({
+    ...night,
+    seats: mapSeats(night.seats, (seat) =>
+      seat?.kind === 'waiting' ? null : seat,
+    ),
+  });
+
 const isOver = (night: Night) =>
   night.lastCall && night.seats.every((seat) => seat === null);
 
 const close = (
-  { day, money, rng }: Campaign,
+  { day, money, rng, stock }: Campaign,
   { earned }: Night,
-): GameState => ({ day, money, rng, phase: 'closing', earned });
+): GameState => ({ day, money, rng, stock, phase: 'closing', earned });
 
 const closeIfEmpty = (state: Service, night: Night): GameState =>
   isOver(night) ? close(state, night) : { ...state, night };
