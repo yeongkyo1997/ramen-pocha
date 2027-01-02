@@ -2,10 +2,12 @@ import { depositShown, dueOn, nextPayday, owed } from '../sim/debt';
 import { type Freshness, freshnessOf, isLastNight } from '../sim/freshness';
 import type { Action, GameState } from '../sim/game';
 import { servingsLeft } from '../sim/kitchen';
+import { toppingsOf } from '../sim/menu';
 import { type Pot, potQuality, simmer } from '../sim/pot';
 import { guestsPerNight } from '../sim/reputation';
 import {
   BUNDLES,
+  CUT,
   DEPOSIT,
   type Ingredient,
   MENU_IDS,
@@ -49,7 +51,7 @@ export const brothFreshnessText = (pot: NonNullable<Pot>, slots: number) =>
 
 const stockText = (
   { stock, quality }: GameState,
-  item: 'noodle' | 'cutNegi' | 'cutEgg',
+  item: 'noodle' | 'cutNegi' | 'cutEgg' | 'cutChashu',
 ) => (stock[item] ? ` · ${freshnessText(quality[item], item)}` : '');
 
 type Row = {
@@ -75,6 +77,12 @@ const ROWS: Readonly<Record<Ingredient, Row>> = {
     unit: '개',
     have: (state) =>
       `생 ${state.stock.egg} · 손질 ${state.stock.cutEgg}${stockText(state, 'cutEgg')}`,
+  },
+  chashu: {
+    name: '차슈',
+    unit: '개',
+    have: (state) =>
+      `생 ${state.stock.chashu} · 손질 ${state.stock.cutChashu}${stockText(state, 'cutChashu')}`,
   },
   bone: {
     name: '뼈',
@@ -105,6 +113,11 @@ const creditText = (order: Order) =>
     .join(
       ', ',
     )}\n외상 ${won(orderCost(order, 'wholesale'))}은 오늘 정산에서 가장 먼저 갚아요`;
+
+/** 차슈는 차슈를 올리는 레시피가 있거나 가진 것이 있을 때만 보인다. */
+export const usesChashu = ({ owned, stock }: GameState) =>
+  stock.chashu + stock.cutChashu > 0 ||
+  toppingsOf(ownedMenus(owned)).includes('chashu');
 
 export function debtText(
   { day, money, repaid, credit, phase }: GameState,
@@ -205,7 +218,7 @@ export function createLedger(
     const count = element('output', '', stepper);
     const more = button('+', () => change(1), stepper, 'ghost');
     more.setAttribute('aria-label', `${name} 한 묶음 더하기`);
-    return { item, label, have, less, count, more };
+    return { item, row, label, have, less, count, more };
   });
 
   function paint() {
@@ -266,8 +279,10 @@ export function createLedger(
         ? '시장은 더 좋은 재료를 비싸게 팔아요. 살 때 1칸을 써요.'
         : '남은 칸이 없어 시장에 갈 수 없어요.',
     );
-    for (const { item, have } of lines)
+    for (const { item, row, have } of lines) {
+      row.hidden = item === 'chashu' && !usesChashu(state);
       setText(have, `있는 것: ${ROWS[item].have(state)}`);
+    }
     paint();
     const credit = state.phase === 'prep' ? creditOrder(state) : null;
     creditBox.hidden = !credit;
@@ -292,15 +307,26 @@ export function createNote(root: HTMLElement) {
         bowls,
         state.menus
           .map((menu) => {
-            const { negi, egg } = MENUS[menu].toppings;
             const count = servingsLeft({ ...night, stock, pot }, menu);
-            return `${MENU_NAME[menu]} ${count}그릇 · ${TOPPING_NAME.negi} ${negi} ${TOPPING_NAME.egg} ${egg}씩`;
+            const each = toppingsOf([menu])
+              .map(
+                (topping) =>
+                  `${TOPPING_NAME[topping]} ${MENUS[menu].toppings[topping]}`,
+              )
+              .join(' ');
+            return `${MENU_NAME[menu]} ${count}그릇 · ${each}씩`;
           })
           .join('\n'),
       );
       setText(
         left,
-        `면 ${stock.noodle} · 파 ${stock.cutNegi} · 달걀 ${stock.cutEgg} · 육수 ${pot?.servings ?? 0}`,
+        [
+          `면 ${stock.noodle}`,
+          ...toppingsOf(state.menus).map(
+            (topping) => `${TOPPING_NAME[topping]} ${stock[CUT[topping]]}`,
+          ),
+          `육수 ${pot?.servings ?? 0}`,
+        ].join(' · '),
       );
     },
   };

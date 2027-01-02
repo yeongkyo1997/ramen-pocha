@@ -1,3 +1,4 @@
+import { toppingsOf } from './menu';
 import { brothAhead, type Pot } from './pot';
 import { guestsPerNight } from './reputation';
 import {
@@ -11,7 +12,7 @@ import {
   type Stock,
   SUPPLIERS,
   type SupplierId,
-  TOPPINGS,
+  type Topping,
 } from './rules';
 
 export type Order = Readonly<Record<Ingredient, number>>;
@@ -22,12 +23,20 @@ export const EMPTY_STOCK: Stock = {
   noodle: 0,
   negi: 0,
   egg: 0,
+  chashu: 0,
   bone: 0,
   cutNegi: 0,
   cutEgg: 0,
+  cutChashu: 0,
 };
 
-export const NO_ORDER: Order = { noodle: 0, negi: 0, egg: 0, bone: 0 };
+export const NO_ORDER: Order = {
+  noodle: 0,
+  negi: 0,
+  egg: 0,
+  chashu: 0,
+  bone: 0,
+};
 
 export const sellable = (stock: Stock, pot: Pot, menus: readonly MenuId[]) =>
   Math.max(
@@ -35,7 +44,7 @@ export const sellable = (stock: Stock, pot: Pot, menus: readonly MenuId[]) =>
       Math.min(
         brothAhead(stock, pot),
         stock.noodle,
-        ...TOPPINGS.map((topping) =>
+        ...toppingsOf([menu]).map((topping) =>
           Math.floor(stock[CUT[topping]] / MENUS[menu].toppings[topping]),
         ),
       ),
@@ -43,10 +52,16 @@ export const sellable = (stock: Stock, pot: Pot, menus: readonly MenuId[]) =>
   );
 
 function perBowl(menus: readonly MenuId[]): Order {
-  const average = (topping: 'negi' | 'egg') =>
+  const average = (topping: Topping) =>
     menus.reduce((sum, menu) => sum + MENUS[menu].toppings[topping], 0) /
     menus.length;
-  return { noodle: 1, negi: average('negi'), egg: average('egg'), bone: 1 };
+  return {
+    noodle: 1,
+    negi: average('negi'),
+    egg: average('egg'),
+    chashu: average('chashu'),
+    bone: 1,
+  };
 }
 
 export const bundlePrice = (item: Ingredient, from: SupplierId) =>
@@ -64,6 +79,7 @@ const servings: Readonly<
   noodle: (stock) => stock.noodle,
   negi: (stock) => stock.negi + stock.cutNegi,
   egg: (stock) => stock.egg + stock.cutEgg,
+  chashu: (stock) => stock.chashu + stock.cutChashu,
   bone: brothAhead,
 };
 
@@ -126,10 +142,11 @@ function fill(
   const ready = (item: Ingredient) =>
     (servings[item](stock, pot) + order[item] * servingsPerBundle(item)) /
     need[item];
+  const used = INGREDIENTS.filter((item) => need[item] > 0);
   for (;;) {
-    const [least] = INGREDIENTS.filter((item) => ready(item) < target).sort(
-      (a, b) => ready(a) - ready(b),
-    );
+    const [least] = used
+      .filter((item) => ready(item) < target)
+      .sort((a, b) => ready(a) - ready(b));
     if (!least) return { order, short: false };
     if (orderCost(order, from) + bundlePrice(least, from) > money)
       return { order, short: true };

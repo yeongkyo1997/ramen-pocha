@@ -23,6 +23,11 @@ const TOPPING_SPOTS: Readonly<
     [0.025, 0.04],
     [0.065, 0.02],
   ],
+  chashu: [
+    [0, -0.055],
+    [-0.045, -0.045],
+    [0.045, -0.045],
+  ],
 };
 const TOPPING_MIN_Y = 0.058;
 const SCREEN_LEFT_TO_RIGHT = ['right', 'left'] as const;
@@ -42,6 +47,10 @@ export const HIT_BOXES = {
     egg: [
       [-0.355, 0.766, -0.31],
       [-0.209, 0.878, -0.12],
+    ],
+    chashu: [
+      [-0.2, 0.766, -0.31],
+      [-0.034, 0.874, -0.12],
     ],
   } satisfies Record<Topping, Box>,
   bowls: BOWL_X.map(
@@ -154,6 +163,12 @@ export function createCookware(pocha: THREE.Object3D) {
     Math.PI / 2,
   ).scale(1, 0.6, 1.25);
   const yolkTop = new THREE.SphereGeometry(0.014, 10, 6).scale(1, 0.4, 1);
+  const meat = new THREE.MeshStandardMaterial({ color: 0xb06a45 });
+  const fat = new THREE.MeshStandardMaterial({ color: 0xf6d9c0 });
+  const slab = new THREE.CylinderGeometry(0.03, 0.03, 0.008, 14);
+  const marble = new THREE.TorusGeometry(0.016, 0.003, 4, 14).rotateX(
+    Math.PI / 2,
+  );
   const serving: Readonly<Record<Topping, () => THREE.Object3D>> = {
     negi: () => {
       const pile = new THREE.Group();
@@ -175,6 +190,15 @@ export function createCookware(pocha: THREE.Object3D) {
       center.position.y = 0.016;
       half.add(new THREE.Mesh(halfEgg, white), center);
       return half;
+    },
+    chashu: () => {
+      const slice = new THREE.Group();
+      const ring = new THREE.Mesh(marble, fat);
+      ring.position.y = 0.009;
+      const base = new THREE.Mesh(slab, meat);
+      base.position.y = 0.005;
+      slice.add(base, ring);
+      return slice;
     },
   };
 

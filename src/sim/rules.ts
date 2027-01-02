@@ -1,10 +1,12 @@
 export const START_MONEY = 30_000;
 
-export type Ingredient = 'noodle' | 'negi' | 'egg' | 'bone';
-export type Topping = 'negi' | 'egg';
+export type Ingredient = 'noodle' | 'negi' | 'egg' | 'chashu' | 'bone';
+export type Topping = 'negi' | 'egg' | 'chashu';
 
-/** 면은 그릇분, 파와 달걀은 개, 뼈는 솥분으로 센다. */
-export type Stock = Readonly<Record<Ingredient | 'cutNegi' | 'cutEgg', number>>;
+/** 면은 그릇분, 파와 달걀과 차슈는 개, 뼈는 솥분으로 센다. */
+export type Stock = Readonly<
+  Record<Ingredient | 'cutNegi' | 'cutEgg' | 'cutChashu', number>
+>;
 
 export type Quality = Readonly<Record<keyof Stock, number>>;
 
@@ -24,12 +26,14 @@ export const SUPPLIERS: Readonly<
   market: { quality: 95, priceTimes: 1.25, slots: 1 },
 };
 
-export type Perishable = 'noodle' | 'cutNegi' | 'cutEgg' | 'broth';
+export type Perishable =
+  'noodle' | 'cutNegi' | 'cutEgg' | 'cutChashu' | 'broth';
 
 export const NIGHT_LOSS: Readonly<Record<Perishable, number>> = {
   noodle: 25,
   cutNegi: 20,
   cutEgg: 10,
+  cutChashu: 10,
   broth: 15,
 };
 export const DISCARD_BELOW = 40;
@@ -48,15 +52,17 @@ export const BUNDLES: Readonly<
   noodle: { amount: 5, price: 4_000 },
   negi: { amount: 18, price: 4_000 },
   egg: { amount: 10, price: 5_000 },
+  chashu: { amount: 12, price: 13_000 },
   bone: { amount: 1, price: 5_000 },
 };
 
-export const CUT: Readonly<Record<Topping, 'cutNegi' | 'cutEgg'>> = {
+export const CUT: Readonly<Record<Topping, `cut${Capitalize<Topping>}`>> = {
   negi: 'cutNegi',
   egg: 'cutEgg',
+  chashu: 'cutChashu',
 };
 
-export const TOPPINGS: readonly Topping[] = ['negi', 'egg'];
+export const TOPPINGS: readonly Topping[] = ['negi', 'egg', 'chashu'];
 
 export type MenuId = 'soy' | 'negiRamen';
 
@@ -70,8 +76,16 @@ export const MENUS: Readonly<
     }
   >
 > = {
-  soy: { price: 8_000, toppings: { negi: 1, egg: 1 }, without: 'negi' },
-  negiRamen: { price: 9_500, toppings: { negi: 2, egg: 1 }, without: null },
+  soy: {
+    price: 8_000,
+    toppings: { negi: 1, egg: 1, chashu: 0 },
+    without: 'negi',
+  },
+  negiRamen: {
+    price: 9_500,
+    toppings: { negi: 2, egg: 1, chashu: 0 },
+    without: null,
+  },
 };
 export const MENU_IDS = Object.keys(MENUS) as MenuId[];
 export const DEBUT_WEIGHT = 2;
@@ -114,6 +128,11 @@ export const EGG_TAPS = 3;
 export const TORN_SIDE = 38;
 export const TORN_MS = 90;
 export const TORN_LOSS = 8;
+export const CHASHU_SLICES = 7;
+export const CHASHU_SLICE_WIDTH = 38;
+/** 점선에서 평균 이만큼 벗어나도 깎지 않고, 넘는 만큼 1마다 점수를 깎는다. */
+export const CHASHU_SLACK = 4;
+export const CHASHU_LOSS = 6;
 export const QUALITY_LOSS_PER_POINT = 0.3;
 export const DELEGATE_LEAST = 70;
 export const DELEGATE_SHARE = 0.9;
@@ -123,6 +142,7 @@ export const TIP_FAST = 1_000;
 export const EXTRA_PRICE: Readonly<Record<Topping, number>> = {
   negi: 500,
   egg: 1_000,
+  chashu: 2_000,
 };
 
 export const SKILL_SHARE = 0.6;

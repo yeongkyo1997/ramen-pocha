@@ -1,4 +1,8 @@
 import {
+  CHASHU_LOSS,
+  CHASHU_SLACK,
+  CHASHU_SLICE_WIDTH,
+  CHASHU_SLICES,
   EGG_TAPS,
   EGGS_PER_CUT,
   NEGI_SLICE_WIDTH,
@@ -25,11 +29,21 @@ export type Cutting = { readonly count: number } & (
       readonly shell: readonly Piece[];
       readonly torn: number;
     }
+  | { readonly ingredient: 'chashu'; readonly scores: readonly number[] }
 );
 export type NegiCutting = Extract<Cutting, { ingredient: 'negi' }>;
 export type EggCutting = Extract<Cutting, { ingredient: 'egg' }>;
+export type ChashuCutting = Extract<Cutting, { ingredient: 'chashu' }>;
 
-export type CutWord = 'perfect' | 'thick' | 'thin' | 'tap' | 'peeled' | 'torn';
+export type CutWord =
+  | 'perfect'
+  | 'thick'
+  | 'thin'
+  | 'tap'
+  | 'peeled'
+  | 'torn'
+  | 'straight'
+  | 'crooked';
 
 export type Stroke = {
   readonly cutting: Cutting;
@@ -44,6 +58,12 @@ const NEGI_STUB_X = 60;
 const NEGI_LEAST_WIDTH = 3;
 const PERFECT_SLICE = 90;
 
+export const CHASHU_RIGHT = 360;
+export const CHASHU_TOP = 130;
+export const CHASHU_BOTTOM = 270;
+const CHASHU_SAMPLES = 15;
+const STRAIGHT_SLICE = 85;
+
 export const EGG_CENTER: Point = { x: 200, y: 200 };
 export const EGG_RADIUS: Point = { x: 90, y: 115 };
 export const SHELL_ANGLES: readonly number[] = [0, 1, 2, 3].map(
@@ -55,10 +75,23 @@ const PEEL_DISTANCE = 60;
 
 const WHOLE_SHELL: readonly Piece[] = SHELL_ANGLES.map(() => 'on');
 
-export const newCutting = (ingredient: Topping, count: number): Cutting =>
-  ingredient === 'negi'
-    ? { ingredient, count, widths: [] }
-    : { ingredient, count, done: 0, taps: 0, shell: WHOLE_SHELL, torn: 0 };
+export function newCutting(ingredient: Topping, count: number): Cutting {
+  switch (ingredient) {
+    case 'negi':
+      return { ingredient, count, widths: [] };
+    case 'egg':
+      return {
+        ingredient,
+        count,
+        done: 0,
+        taps: 0,
+        shell: WHOLE_SHELL,
+        torn: 0,
+      };
+    case 'chashu':
+      return { ingredient, count, scores: [] };
+  }
+}
 
 const clampScore = (score: number) => Math.min(Math.max(score, 0), 100);
 
@@ -178,4 +211,50 @@ export function peelEgg(
         word,
         score: clampScore(100 - torn * TORN_LOSS),
       };
+}
+
+/** 다음에 그을 점선의 x. */
+export const chashuLine = ({ scores }: ChashuCutting) =>
+  CHASHU_RIGHT - CHASHU_SLICE_WIDTH * (scores.length + 1);
+
+/** 획이 높이 `y`를 처음 내려 지나는 x. 지나지 않으면 null이다. */
+function xAt(path: readonly Point[], y: number) {
+  for (const [index, to] of path.entries()) {
+    const from = path[index - 1];
+    if (from && from.y <= y && to.y >= y)
+      return to.y === from.y
+        ? to.x
+        : from.x + ((to.x - from.x) * (y - from.y)) / (to.y - from.y);
+  }
+  return null;
+}
+
+const mean = (values: readonly number[]) =>
+  values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** 덩이의 위에서 바닥까지 닿지 않은 획은 null이다. */
+export function carve(
+  cutting: ChashuCutting,
+  path: readonly Point[],
+): Stroke | null {
+  const line = chashuLine(cutting);
+  const offsets: number[] = [];
+  for (let sample = 0; sample < CHASHU_SAMPLES; sample += 1) {
+    const x = xAt(
+      path,
+      CHASHU_TOP +
+        ((CHASHU_BOTTOM - CHASHU_TOP) * sample) / (CHASHU_SAMPLES - 1),
+    );
+    if (x === null) return null;
+    offsets.push(Math.abs(x - line));
+  }
+  const score = clampScore(
+    100 - Math.max(0, mean(offsets) - CHASHU_SLACK) * CHASHU_LOSS,
+  );
+  const scores = [...cutting.scores, score];
+  return {
+    cutting: { ...cutting, scores },
+    word: score >= STRAIGHT_SLICE ? 'straight' : 'crooked',
+    score: scores.length < CHASHU_SLICES ? null : Math.round(mean(scores)),
+  };
 }

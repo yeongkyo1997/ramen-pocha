@@ -17,6 +17,7 @@ import {
   type Verdict,
   waterVerdict,
 } from '../sim/kitchen';
+import { toppingsOf } from '../sim/menu';
 import {
   BROTH_GOOD_MS,
   BROTH_MAX_MS,
@@ -34,6 +35,7 @@ const BOWL_NAME = ['왼쪽 그릇', '가운데 그릇', '오른쪽 그릇'] as c
 const TUB_NAME: Readonly<Record<Topping, string>> = {
   negi: '파 통',
   egg: '달걀 통',
+  chashu: '차슈 통',
 };
 const SAID_MS = 1_200;
 const NOODLE_SCALE_MS = 16_000;
@@ -253,8 +255,11 @@ export function createCooking(
         node.setAttribute('aria-pressed', String(selected === seat));
         broth(brothIncludingPour(kitchen, seat, elapsed));
       });
-      for (const { add, node } of tubs)
+      const used = toppingsOf(state.menus);
+      for (const { topping, add, node } of tubs) {
+        node.hidden = !used.includes(topping);
         node.disabled = reduce(state, add) === state;
+      }
       remove.disabled = reduce(state, { kind: 'removeTopping' }) === state;
       empty.disabled =
         selected === null ||

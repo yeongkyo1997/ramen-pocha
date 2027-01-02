@@ -1,4 +1,5 @@
 import type { SeatIndex } from './game';
+import { toppingsOf } from './menu';
 import { brothAhead, ladle, type Pot, potQuality } from './pot';
 import {
   BROTH_GOOD_MS,
@@ -11,7 +12,6 @@ import {
   NOODLE_GOOD_MS,
   REBOIL_MS,
   type Stock,
-  TOPPINGS,
   type Topping,
   WATER_GOOD_MS,
 } from './rules';
@@ -68,7 +68,7 @@ const EMPTY_BOWL: Bowl = {
   noodle: null,
   brothMs: 0,
   brothQuality: 0,
-  toppings: { negi: 0, egg: 0 },
+  toppings: { negi: 0, egg: 0, chashu: 0 },
   undo: null,
 };
 
@@ -135,7 +135,7 @@ export function servingsLeft(
   const finishNoodle = Math.min(needNoodle, noodle);
   const finishBroth = Math.min(needBroth, broth);
   const fresh = Math.min(noodle - finishNoodle, broth - finishBroth);
-  const topped = TOPPINGS.map((topping) => {
+  const topped = toppingsOf([menu]).map((topping) => {
     const need = MENUS[menu].toppings[topping];
     const inBowls = bowls.reduce(
       (sum, bowl) => sum + Math.min(bowl.toppings[topping], need),

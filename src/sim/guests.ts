@@ -1,4 +1,5 @@
 import type { Grade } from './grade';
+import { toppingsOf } from './menu';
 import { gourmetShare } from './reputation';
 import { nextRandom } from './rng';
 import {
@@ -13,7 +14,6 @@ import {
   REQUEST_FIRST_DAY,
   TIP_BEST,
   TIP_FAST,
-  TOPPINGS,
   type Topping,
   WITHOUT_SHARE,
 } from './rules';
@@ -89,11 +89,15 @@ function drawType(day: number, reputation: number, random: number): GuestType {
   return random < gourmet + hurry ? 'hurry' : 'normal';
 }
 
-function drawRequest(day: number, random: number): Request {
+function drawRequest(
+  day: number,
+  random: number,
+  toppings: readonly Topping[],
+): Request {
   if (day < REQUEST_FIRST_DAY) return null;
   if (random < WITHOUT_SHARE) return { kind: 'without', topping: 'negi' };
   const extra = (random - WITHOUT_SHARE) / EXTRA_SHARE;
-  const topping = TOPPINGS[Math.floor(extra * TOPPINGS.length)];
+  const topping = toppings[Math.floor(extra * toppings.length)];
   return topping ? { kind: 'extra', topping } : null;
 }
 
@@ -109,7 +113,7 @@ export function drawGuest(
   return [
     {
       type: drawType(day, reputation, type),
-      request: drawRequest(day, request),
+      request: drawRequest(day, request, toppingsOf(menus)),
       pick,
     },
     after,
