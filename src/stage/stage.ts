@@ -59,6 +59,8 @@ export type Placement = {
 type Listeners = {
   onTime(ms: number): void;
   onDraw(placement: Placement): void;
+  /** 마감 장부가 캔버스 오른쪽이나 아래에서 가리는 크기 */
+  covered(): { readonly right: number; readonly bottom: number };
 };
 
 function boilingOf(state: GameState): [level: number, ms: number] {
@@ -109,6 +111,9 @@ export function createStage(
   let carry = 0;
   let zoom = 0;
   let zoomTo = 0;
+  let room = 0;
+  let roomTo = 0;
+  let covered = { right: 0, bottom: 0 };
 
   function travel(next: readonly Leg[]) {
     legs = [...next];
@@ -119,6 +124,8 @@ export function createStage(
   function advance(ms: number) {
     const step = ms / ZOOM_MS;
     zoom = THREE.MathUtils.clamp(zoomTo, zoom - step, zoom + step);
+    const slide = ms / MOVE_MS;
+    room = THREE.MathUtils.clamp(roomTo, room - slide, room + slide);
     const leg = legs[0];
     if (!leg) return;
     elapsed += ms;
@@ -129,16 +136,21 @@ export function createStage(
 
   function draw() {
     const { clientWidth: width, clientHeight: height } = canvas;
+    if (roomTo) covered = listeners.covered();
+    const share = THREE.MathUtils.smoothstep(room, 0, 1);
+    const openWidth = width - covered.right * share;
+    const openHeight = height - covered.bottom * share;
     const pose = mixPose(
       mixPose(
-        fitPose('front', width, height),
+        fitPose('front', openWidth, openHeight),
         fitPose('kitchen', width, height),
         blend,
       ),
       fitPose('board', width, height),
       THREE.MathUtils.smoothstep(zoom, 0, 1),
     );
-    applyPose(camera, pose, width / height);
+    applyPose(camera, pose, openWidth / openHeight);
+    camera.setViewOffset(openWidth, openHeight, 0, 0, width, height);
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
@@ -198,7 +210,7 @@ export function createStage(
     advance(last === undefined ? 0 : Math.min(now - last, 100));
     keepTime(now);
     draw();
-    const moving = legs.length > 0 || zoom !== zoomTo;
+    const moving = legs.length > 0 || zoom !== zoomTo || room !== roomTo;
     last = moving ? now : undefined;
     if (moving || running) wake();
   }
@@ -226,6 +238,7 @@ export function createStage(
       if (!running) clock = undefined;
 
       const to = BLEND[phaseView[state.phase]];
+      roomTo = state.phase === 'closing' ? 1 : 0;
       if (shown === undefined) blend = to;
       else if (shown === 'prep' && state.phase === 'service') travel(OPENING);
       else if (shown !== state.phase) travel([{ to, ms: MOVE_MS }]);
