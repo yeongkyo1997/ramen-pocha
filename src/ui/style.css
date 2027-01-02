@@ -82,7 +82,15 @@ body {
   text-shadow: none;
 }
 
-/* 위치는 translate로 손님 머리 위에 맞춘다. */
+@media (orientation: landscape) {
+  #hud .notice {
+    position: absolute;
+    top: 68px;
+    left: 12px;
+    margin: 0;
+  }
+}
+
 #hud .seat {
   position: absolute;
   top: 0;
@@ -107,7 +115,6 @@ body {
   pointer-events: auto;
 }
 
-/* 가로 화면에서는 가운데의 포차를 가리지 않게 오른쪽 아래에 둔다. */
 @media (orientation: landscape) {
   .summary {
     right: 16px;

@@ -1,5 +1,5 @@
 import type { Action, GameState, Night, Phase, SeatIndex } from '../sim/game';
-import { HOUR_MS, nightMs, OPENING_HOUR } from '../sim/rules';
+import { GAME_HOUR_MS, nightMs, OPENING_HOUR } from '../sim/rules';
 
 const PHASE_LABEL: Record<Phase, string> = {
   prep: '낮 준비',
@@ -9,9 +9,9 @@ const PHASE_LABEL: Record<Phase, string> = {
 
 const won = (amount: number) => `${amount.toLocaleString('ko-KR')}원`;
 
-/** 10분 단위의 게임 속 시각. */
 function clockText(elapsed: number) {
-  const minutes = OPENING_HOUR * 60 + Math.floor((elapsed / HOUR_MS) * 6) * 10;
+  const minutes =
+    OPENING_HOUR * 60 + Math.floor((elapsed / GAME_HOUR_MS) * 6) * 10;
   const hour = Math.floor(minutes / 60);
   const name = hour < 21 ? '저녁' : '밤';
   return `${name} ${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')}`;
@@ -19,10 +19,11 @@ function clockText(elapsed: number) {
 
 function notice(day: number, night: Night) {
   if (night.lastCall) return '마지막 주문 · 새 손님을 받지 않아요';
-  return night.elapsed >= nightMs(day) - HOUR_MS ? '마감 1시간 전이에요' : '';
+  return night.elapsed >= nightMs(day) - GAME_HOUR_MS
+    ? '마감 1시간 전이에요'
+    : '';
 }
 
-/** 화면은 밤 영업 중에 프레임마다 그리므로 요소를 한 번만 만들고 내용만 바꾼다. */
 export function createHud(
   root: HTMLElement,
   dispatch: (action: Action) => void,
