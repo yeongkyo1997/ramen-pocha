@@ -199,6 +199,7 @@ export function createStage(
       tubs: {
         negi: around(HIT_BOXES.tubs.negi),
         egg: around(HIT_BOXES.tubs.egg),
+        chashu: around(HIT_BOXES.tubs.chashu),
       },
     });
   }

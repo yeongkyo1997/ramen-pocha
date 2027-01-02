@@ -40,6 +40,17 @@ export const slice = (x: number): Action => ({
 });
 export const negiStrokes = (width = 20) =>
   Array.from({ length: 14 }, (_, i) => slice(350 - width * (i + 1)));
+/** 점선에서 `off`만큼 벗어나 덩이를 위에서 `bottom`까지 긋는다. */
+export const carve = (line: number, off = 0, bottom = 280): Action => ({
+  kind: 'carve',
+  path: [
+    { x: line + off, y: 120 },
+    { x: line + off, y: bottom },
+  ],
+});
+export const chashuStrokes = (off = 0) =>
+  Array.from({ length: 7 }, (_, i) => carve(360 - 38 * (i + 1), off));
+export const CHASHU = [startCut('chashu'), ...chashuStrokes()];
 export const tapEgg: Action = { kind: 'tapEgg', at: { x: 200, y: 200 } };
 export const peel = (piece: number, { side = 0, ms = 200 } = {}): Action => {
   const angle = (piece * Math.PI) / 2 + Math.PI / 4;
@@ -64,7 +75,7 @@ export const eggStrokes = (torn = 0) =>
 export const NEGI = [startCut('negi'), ...negiStrokes()];
 export const EGG = [startCut('egg'), ...eggStrokes()];
 export const READY = [
-  buy({ noodle: 2, negi: 1, egg: 1, bone: 1 }),
+  buy({ noodle: 2, negi: 1, egg: 1, chashu: 0, bone: 1 }),
   BOIL,
   ...NEGI,
   ...EGG,
@@ -195,9 +206,11 @@ export const withPreppedStock = (state: GameState): GameState => ({
     noodle: 99,
     negi: 0,
     egg: 0,
+    chashu: 0,
     bone: 9,
     cutNegi: 99,
     cutEgg: 99,
+    cutChashu: 0,
   },
   pot: {
     servings: 10,

@@ -43,6 +43,7 @@ const DISCARDED_TEXT: Readonly<Record<Perishable, (amount: number) => string>> =
     noodle: (amount) => `면 ${amount}그릇분`,
     cutNegi: (amount) => `손질한 파 ${amount}개`,
     cutEgg: (amount) => `손질한 달걀 ${amount}개`,
+    cutChashu: (amount) => `손질한 차슈 ${amount}개`,
     broth: (amount) => `육수 ${amount}그릇`,
   };
 

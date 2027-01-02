@@ -3,6 +3,7 @@ import type { MenuId, ShopId, Topping } from '../sim/rules';
 export const TOPPING_NAME: Readonly<Record<Topping, string>> = {
   negi: '파',
   egg: '달걀',
+  chashu: '차슈',
 };
 
 export const MENU_NAME: Readonly<Record<MenuId, string>> = {

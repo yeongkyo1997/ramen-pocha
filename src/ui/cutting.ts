@@ -1,6 +1,11 @@
 import {
+  CHASHU_BOTTOM,
+  CHASHU_RIGHT,
+  CHASHU_TOP,
+  type ChashuCutting,
   type Cutting,
   type CutWord,
+  chashuLine,
   EGG_CENTER,
   EGG_RADIUS,
   type EggCutting,
@@ -17,6 +22,8 @@ import {
 } from '../sim/cutting';
 import type { Action, CutSaid, GameState } from '../sim/game';
 import {
+  CHASHU_SLICE_WIDTH,
+  CHASHU_SLICES,
   EGG_TAPS,
   EGGS_PER_CUT,
   NEGI_SLICE_WIDTH,
@@ -31,13 +38,17 @@ const WORD: Readonly<Record<CutWord, string>> = {
   tap: '톡',
   peeled: '쏙!',
   torn: '흰자가 뜯겼어요',
+  straight: '곧아요!',
+  crooked: '삐뚤어요',
 };
 const HINT: Readonly<Record<Cutting['ingredient'], string>> = {
   negi: '점선에 맞춰 파를 위에서 아래로 그어요',
   egg: '세 번 두드리고, 껍질 조각을 바깥으로 밀어요',
+  chashu: '점선을 따라 덩이 위에서 아래 끝까지 곧게 그어요',
 };
 const ARM_Y = 185;
 const NEGI_LEFT = 40;
+const CHASHU_LEFT = 50;
 
 const said = ({ word, score }: NonNullable<CutSaid>) =>
   [word && WORD[word], score !== null && `솜씨 ${Math.round(score)}점`]
@@ -105,6 +116,59 @@ function drawNegi(parent: Element, cutting: NegiCutting) {
         x2: guide,
         y1: NEGI_LINE_Y - 45,
         y2: NEGI_LINE_Y + 45,
+        stroke: '#fff',
+        'stroke-width': 3,
+        'stroke-dasharray': '6 5',
+      },
+      parent,
+    );
+}
+
+function drawChashu(parent: Element, cutting: ChashuCutting) {
+  const line = chashuLine(cutting);
+  const edge = line + CHASHU_SLICE_WIDTH;
+  const height = CHASHU_BOTTOM - CHASHU_TOP;
+  const middle = CHASHU_TOP + height / 2;
+  shape(
+    'rect',
+    {
+      x: CHASHU_LEFT,
+      y: CHASHU_TOP,
+      width: Math.max(edge - CHASHU_LEFT, 0),
+      height,
+      rx: 24,
+      fill: '#8f4a2b',
+    },
+    parent,
+  );
+  shape(
+    'ellipse',
+    { cx: edge, cy: middle, rx: 13, ry: height / 2 - 2, fill: '#d98f6c' },
+    parent,
+  );
+  cutting.scores.forEach((score, index) => {
+    const cx = CHASHU_RIGHT - 300 + index * 44;
+    shape(
+      'circle',
+      {
+        cx,
+        cy: 325,
+        r: 19,
+        fill: score >= 85 ? '#d98f6c' : '#a9684a',
+        stroke: '#f6d9c0',
+        'stroke-width': 3,
+      },
+      parent,
+    );
+  });
+  if (cutting.scores.length < CHASHU_SLICES)
+    shape(
+      'line',
+      {
+        x1: line,
+        x2: line,
+        y1: CHASHU_TOP - 25,
+        y2: CHASHU_BOTTOM + 25,
         stroke: '#fff',
         'stroke-width': 3,
         'stroke-dasharray': '6 5',
@@ -194,6 +258,8 @@ function drawEgg(parent: Element, { shell, taps, done }: EggCutting) {
 const progress = (cutting: Cutting) => {
   if (cutting.ingredient === 'negi')
     return `${cutting.widths.length} / ${NEGI_SLICES}`;
+  if (cutting.ingredient === 'chashu')
+    return `${cutting.scores.length} / ${CHASHU_SLICES}`;
   const taps =
     cutting.taps < EGG_TAPS ? ` · 두드리기 ${cutting.taps} / ${EGG_TAPS}` : '';
   return `깐 달걀 ${cutting.done} / ${EGGS_PER_CUT}${taps}`;
@@ -205,6 +271,8 @@ type Drag = {
   readonly at: number;
   last: Point;
   armed: boolean;
+  readonly path: Point[];
+  trail: SVGPolylineElement | null;
 };
 
 export function createCuttingBoard(
@@ -250,6 +318,7 @@ export function createCuttingBoard(
 
   const drop = () => {
     for (const piece of pieces) piece.removeAttribute('transform');
+    drag?.trail?.remove();
     drag = null;
   };
 
@@ -267,6 +336,20 @@ export function createCuttingBoard(
       at: event.timeStamp,
       last: from,
       armed: from.y < ARM_Y,
+      path: [from],
+      trail:
+        cutting.ingredient === 'chashu'
+          ? shape(
+              'polyline',
+              {
+                fill: 'none',
+                stroke: '#ffef9e',
+                'stroke-width': 4,
+                'stroke-linecap': 'round',
+              },
+              svg,
+            )
+          : null,
     };
   });
 
@@ -275,6 +358,18 @@ export function createCuttingBoard(
     const to = pointOn(event);
     const { from, last } = drag;
     drag.last = to;
+    if (cutting.ingredient === 'chashu') {
+      const { path, trail } = drag;
+      path.push(to);
+      trail?.setAttribute(
+        'points',
+        path.map(({ x, y }) => `${x},${y}`).join(' '),
+      );
+      const before = cutting;
+      if (to.y >= CHASHU_BOTTOM) dispatch({ kind: 'carve', path });
+      if (cutting !== before) drop();
+      return;
+    }
     if (cutting.ingredient === 'negi') {
       if (drag.armed && last.y < NEGI_LINE_Y && to.y >= NEGI_LINE_Y) {
         drag.armed = false;
@@ -322,16 +417,15 @@ export function createCuttingBoard(
       if (next === cutting) return;
       cutting = next;
       if (!next) {
-        drag = null;
+        drop();
         return;
       }
       setText(hint, HINT[next.ingredient]);
       setText(count, progress(next));
       drawing.replaceChildren();
-      if (next.ingredient === 'negi') {
-        pieces = [];
-        drawNegi(drawing, next);
-      } else pieces = drawEgg(drawing, next);
+      pieces = next.ingredient === 'egg' ? drawEgg(drawing, next) : [];
+      if (next.ingredient === 'negi') drawNegi(drawing, next);
+      if (next.ingredient === 'chashu') drawChashu(drawing, next);
     },
   };
 }

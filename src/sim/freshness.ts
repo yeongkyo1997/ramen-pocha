@@ -39,7 +39,7 @@ const afterNight = (quality: number, item: Perishable) =>
 export const isLastNight = (quality: number, item: Perishable) =>
   afterNight(quality, item) < DISCARD_BELOW;
 
-const AGING_STOCK = ['noodle', 'cutNegi', 'cutEgg'] as const;
+const AGING_STOCK = ['noodle', 'cutNegi', 'cutEgg', 'cutChashu'] as const;
 
 export function passNight(stock: Stock, quality: Quality, pot: Pot) {
   const left = { ...stock };

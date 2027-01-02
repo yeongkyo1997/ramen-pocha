@@ -5,15 +5,17 @@ import {
   DELEGATE_LEAST,
   DELEGATE_SHARE,
   PREP_SLOTS,
+  TOPPINGS,
   type Topping,
 } from '../sim/rules';
 import { sellable } from '../sim/stock';
 import { button, element, setText } from './dom';
-import { brothFreshnessText } from './ledger';
+import { brothFreshnessText, usesChashu } from './ledger';
 
 const CUT_LABEL: Readonly<Record<Topping, string>> = {
   negi: '파 손질',
   egg: '달걀 손질',
+  chashu: '차슈 손질',
 };
 
 function potText(pot: Pot, slots: number) {
@@ -44,10 +46,11 @@ export function createPrepPanel(
     return { node, cost, action };
   }
 
-  const cuts = (['negi', 'egg'] as const).map((item) => {
+  const cuts = TOPPINGS.map((item) => {
     const column = element('div', 'cut', jobs);
     return {
       item,
+      column,
       ...job(CUT_LABEL[item], { kind: 'startCut', ingredient: item }, column),
       delegate: job(
         '맡기기',
@@ -72,7 +75,8 @@ export function createPrepPanel(
         `팔 수 있는 라멘 ${sellable(stock, pot, state.menus)}그릇`,
       );
       setText(soup, potText(pot, state.slots));
-      for (const { item, node, cost, action, delegate } of cuts) {
+      for (const { item, column, node, cost, action, delegate } of cuts) {
+        column.hidden = item === 'chashu' && !usesChashu(state);
         const best = state.best[item];
         delegate.node.hidden = best === null || best < DELEGATE_LEAST;
         delegate.node.disabled = reduce(state, delegate.action) === state;

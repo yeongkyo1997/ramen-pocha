@@ -1,6 +1,7 @@
 import {
   type Cutting,
   type CutWord,
+  carve,
   newCutting,
   type Point,
   peelEgg,
@@ -225,6 +226,7 @@ export type Action =
   | { readonly kind: 'startCut'; readonly ingredient: Topping }
   | { readonly kind: 'delegateCut'; readonly ingredient: Topping }
   | { readonly kind: 'slice'; readonly from: Point; readonly to: Point }
+  | { readonly kind: 'carve'; readonly path: readonly Point[] }
   | { readonly kind: 'tapEgg'; readonly at: Point }
   | {
       readonly kind: 'peelEgg';
@@ -256,9 +258,11 @@ const STARTING_QUALITY: Quality = {
   noodle: SUPPLIERS.wholesale.quality,
   negi: SUPPLIERS.wholesale.quality,
   egg: SUPPLIERS.wholesale.quality,
+  chashu: SUPPLIERS.wholesale.quality,
   bone: SUPPLIERS.wholesale.quality,
   cutNegi: SUPPLIERS.wholesale.quality,
   cutEgg: SUPPLIERS.wholesale.quality,
+  cutChashu: SUPPLIERS.wholesale.quality,
 };
 
 const progressOf = ({
@@ -319,7 +323,7 @@ export const newCampaign = (seed: number): GameState =>
     stock: EMPTY_STOCK,
     pot: null,
     quality: STARTING_QUALITY,
-    best: { negi: null, egg: null },
+    best: { negi: null, egg: null, chashu: null },
     owned: [],
     menus: ['soy'],
     debut: [],
@@ -348,6 +352,10 @@ export function reduce(state: GameState, action: Action): GameState {
     case 'slice':
       return state.phase === 'prep' && state.cutting?.ingredient === 'negi'
         ? stroke(state, slice(state.cutting, action.from, action.to))
+        : state;
+    case 'carve':
+      return state.phase === 'prep' && state.cutting?.ingredient === 'chashu'
+        ? stroke(state, carve(state.cutting, action.path))
         : state;
     case 'tapEgg':
       return state.phase === 'prep' && state.cutting?.ingredient === 'egg'

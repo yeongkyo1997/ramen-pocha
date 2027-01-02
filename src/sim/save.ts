@@ -17,7 +17,14 @@ import type { Guest, Request, Visitor } from './guests';
 import type { Basket, Bowl, Hold, Kitchen, Noodle, Said } from './kitchen';
 import type { Pot } from './pot';
 import type { Reviews } from './reputation';
-import type { MenuId, Quality, ShopId, Stock, Topping } from './rules';
+import {
+  type MenuId,
+  type Quality,
+  type ShopId,
+  type Stock,
+  SUPPLIERS,
+  type Topping,
+} from './rules';
 import {
   array,
   boolean,
@@ -32,15 +39,17 @@ import {
   words,
 } from './schema';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 const stockShape = {
   noodle: number,
   negi: number,
   egg: number,
+  chashu: number,
   bone: number,
   cutNegi: number,
   cutEgg: number,
+  cutChashu: number,
 };
 const stock: Schema<Stock> = object(stockShape);
 const quality: Schema<Quality> = object(stockShape);
@@ -80,14 +89,18 @@ const progressShape: { readonly [K in keyof Progress]: Schema<Progress[K]> } = {
   stock,
   pot,
   quality,
-  best: object({ negi: nullable(number), egg: nullable(number) }),
+  best: object({
+    negi: nullable(number),
+    egg: nullable(number),
+    chashu: nullable(number),
+  }),
   owned: array(shopItem),
   menus: array(menu),
   debut: array(menu),
 };
 const progress: Schema<Progress> = object(progressShape);
 
-const topping = words<Topping>({ negi: true, egg: true });
+const topping = words<Topping>({ negi: true, egg: true, chashu: true });
 const seatIndex = numbers<0 | 1 | 2>({ 0: true, 1: true, 2: true });
 
 const request: Schema<Request> = nullable(
@@ -121,6 +134,11 @@ const cutting: Schema<Cutting> = tagged('ingredient', {
     shell: array(words({ on: true, peeled: true, torn: true })),
     torn: number,
   }),
+  chashu: object({
+    ingredient: words({ chashu: true }),
+    count: number,
+    scores: array(number),
+  }),
 });
 
 const cutSaid: Schema<CutSaid> = nullable(
@@ -133,6 +151,8 @@ const cutSaid: Schema<CutSaid> = nullable(
         tap: true,
         peeled: true,
         torn: true,
+        straight: true,
+        crooked: true,
       }),
     ),
     score: nullable(number),
@@ -174,7 +194,7 @@ const bowl: Schema<Bowl> = object({
   noodle: nullable(noodle),
   brothMs: number,
   brothQuality: number,
-  toppings: object({ negi: number, egg: number }),
+  toppings: object({ negi: number, egg: number, chashu: number }),
   undo: nullable(topping),
 });
 const basket: Schema<Basket> = nullable(
@@ -243,7 +263,13 @@ const night: Schema<Night> = object({
 });
 
 const discarded: Schema<Discarded> = object({
-  item: words({ noodle: true, cutNegi: true, cutEgg: true, broth: true }),
+  item: words({
+    noodle: true,
+    cutNegi: true,
+    cutEgg: true,
+    cutChashu: true,
+    broth: true,
+  }),
   amount: number,
 });
 const payment = nullable(object({ due: number, paid: number }));
@@ -304,15 +330,25 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-const upgradeVersion1Morning = (version: unknown, morning: unknown) =>
-  version === 1 && isRecord(morning)
-    ? { owned: [], menus: ['soy'], debut: [], ...morning }
-    : morning;
+/** 1판에는 레시피가, 2판까지는 차슈가 없었다. */
+function upgradeMorning(version: unknown, morning: unknown) {
+  if ((version !== 1 && version !== 2) || !isRecord(morning)) return morning;
+  const { stock, quality, best } = morning;
+  if (!isRecord(stock) || !isRecord(quality) || !isRecord(best)) return morning;
+  const bought = SUPPLIERS.wholesale.quality;
+  return {
+    ...(version === 1 ? { owned: [], menus: ['soy'], debut: [] } : {}),
+    ...morning,
+    stock: { chashu: 0, cutChashu: 0, ...stock },
+    quality: { chashu: bought, cutChashu: bought, ...quality },
+    best: { chashu: null, ...best },
+  };
+}
 
 export function decode(text: string): Loaded {
   const saved = parseJson(text);
   if (!isRecord(saved)) return { kind: 'lost' };
-  const morning = upgradeVersion1Morning(saved.version, saved.morning);
+  const morning = upgradeMorning(saved.version, saved.morning);
   if (!progress.is(morning)) return { kind: 'lost' };
   const start = dayStart(morning);
   return saved.version === SAVE_VERSION && now.is(saved.now)
