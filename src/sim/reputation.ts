@@ -60,6 +60,8 @@ const nightOf = (reputation: number) => {
   return stage;
 };
 
+export const stageGuests = (reputation: number) => nightOf(reputation).guests;
+
 export const guestsPerNight = ({
   day,
   reputation,

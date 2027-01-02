@@ -13,11 +13,11 @@ import {
   type Sales,
   type Seat,
 } from './game';
-import type { Guest, Request } from './guests';
+import type { Guest, Request, Visitor } from './guests';
 import type { Basket, Bowl, Hold, Kitchen, Noodle, Said } from './kitchen';
 import type { Pot } from './pot';
 import type { Reviews } from './reputation';
-import type { Quality, Stock, Topping } from './rules';
+import type { MenuId, Quality, ShopId, Stock, Topping } from './rules';
 import {
   array,
   boolean,
@@ -32,7 +32,7 @@ import {
   words,
 } from './schema';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 const stockShape = {
   noodle: number,
@@ -55,6 +55,20 @@ const pot: Schema<Pot> = nullable(
   }),
 );
 
+const menu = words<MenuId>({ soy: true, negiRamen: true });
+const shopItem = words<ShopId>({
+  negiRamen: true,
+  tonkotsu: true,
+  chashu: true,
+  moodeum: true,
+  extraBasket: true,
+  bigPot: true,
+  noodleStand: true,
+  bigBoard: true,
+  fridge: true,
+  stove: true,
+});
+
 const progressShape: { readonly [K in keyof Progress]: Schema<Progress[K]> } = {
   day: number,
   money: number,
@@ -67,6 +81,9 @@ const progressShape: { readonly [K in keyof Progress]: Schema<Progress[K]> } = {
   pot,
   quality,
   best: object({ negi: nullable(number), egg: nullable(number) }),
+  owned: array(shopItem),
+  menus: array(menu),
+  debut: array(menu),
 };
 const progress: Schema<Progress> = object(progressShape);
 
@@ -82,10 +99,13 @@ const request: Schema<Request> = nullable(
     extra: object({ kind: words({ extra: true }), topping }),
   }),
 );
-const guest: Schema<Guest> = object({
-  type: words({ normal: true, hurry: true, gourmet: true }),
+const guestType = words({ normal: true, hurry: true, gourmet: true });
+const visitor: Schema<Visitor> = object({
+  type: guestType,
   request,
+  pick: number,
 });
+const guest: Schema<Guest> = object({ type: guestType, request, menu });
 
 const cutting: Schema<Cutting> = tagged('ingredient', {
   negi: object({
@@ -191,7 +211,7 @@ const kitchen: Schema<Kitchen> = object({
 });
 
 const sales: Schema<Sales> = object({
-  bowls: number,
+  bowls: object({ soy: number, negiRamen: number }),
   extra: number,
   bestTips: number,
   fastTips: number,
@@ -204,8 +224,8 @@ const reviews: Schema<Reviews> = object({
   left: review,
 });
 
-const arrival: Schema<Arrival> = object({ at: number, guest });
-const inLine: Schema<InLine> = object({ guest, leavesAt: number });
+const arrival: Schema<Arrival> = object({ at: number, guest: visitor });
+const inLine: Schema<InLine> = object({ guest: visitor, leavesAt: number });
 
 const night: Schema<Night> = object({
   elapsed: number,
@@ -256,6 +276,7 @@ const now: Schema<Now> = tagged('phase', {
       tomorrow: true,
     }),
     reputationBefore: number,
+    picked: array(shopItem),
     discarded: array(discarded),
     payment,
     creditPayment: payment,
@@ -283,10 +304,18 @@ const parseJson = (text: string): unknown => {
   }
 };
 
+/** 1판의 아침에는 산 것과 오늘의 메뉴가 없다. 그때는 간장 라멘만 팔았다. */
+const upgraded = (version: unknown, morning: unknown) =>
+  version === 1 && isRecord(morning)
+    ? { owned: [], menus: ['soy'], debut: [], ...morning }
+    : morning;
+
 export function decode(text: string): Loaded {
   const saved = parseJson(text);
-  if (!isRecord(saved) || !progress.is(saved.morning)) return { kind: 'lost' };
-  const start = dayStart(saved.morning);
+  if (!isRecord(saved)) return { kind: 'lost' };
+  const morning = upgraded(saved.version, saved.morning);
+  if (!progress.is(morning)) return { kind: 'lost' };
+  const start = dayStart(morning);
   return saved.version === SAVE_VERSION && now.is(saved.now)
     ? { kind: 'exact', state: { ...saved.now, morning: start.morning } }
     : { kind: 'morning', state: start };

@@ -11,9 +11,9 @@ import {
   DEPOSIT,
   DEPOSIT_DAY,
   LAST_DAY,
+  MENUS,
   type Perishable,
   REPUTATION,
-  SOY_RAMEN_PRICE,
 } from '../sim/rules';
 import { button, coveredBy, element, setText, won } from './dom';
 import type { Session } from './hud';
@@ -141,8 +141,8 @@ function createMoneyPage(parent: HTMLElement) {
       const earned = ramenTotal(sales) + tipTotal(sales);
       setText(total, won(earned));
       setText(ramen.sum, won(ramenTotal(sales)));
-      setText(bowlCount, `간장 라멘 ${sales.bowls}그릇`);
-      setText(bowlSum, won(sales.bowls * SOY_RAMEN_PRICE));
+      setText(bowlCount, `간장 라멘 ${sales.bowls.soy}그릇`);
+      setText(bowlSum, won(sales.bowls.soy * MENUS.soy.price));
       setText(extra, won(sales.extra));
       setText(tips.sum, won(tipTotal(sales)));
       setText(best, won(sales.bestTips));

@@ -67,7 +67,10 @@ export function createPrepPanel(
         pip.classList.toggle('used', index >= state.slots);
       });
       setText(slotText, `남은 칸 ${state.slots}`);
-      setText(bowls, `팔 수 있는 라멘 ${sellable(stock, pot)}그릇`);
+      setText(
+        bowls,
+        `팔 수 있는 라멘 ${sellable(stock, pot, state.menus)}그릇`,
+      );
       setText(soup, potText(pot, state.slots));
       for (const { item, node, cost, action, delegate } of cuts) {
         const best = state.best[item];

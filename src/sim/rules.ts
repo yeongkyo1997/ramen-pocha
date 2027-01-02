@@ -1,5 +1,4 @@
 export const START_MONEY = 30_000;
-export const SOY_RAMEN_PRICE = 8_000;
 
 export type Ingredient = 'noodle' | 'negi' | 'egg' | 'bone';
 export type Topping = 'negi' | 'egg';
@@ -57,13 +56,57 @@ export const CUT: Readonly<Record<Topping, 'cutNegi' | 'cutEgg'>> = {
   egg: 'cutEgg',
 };
 
-export const SOY_RAMEN: Partial<Stock> = {
-  noodle: 1,
-  cutNegi: 1,
-  cutEgg: 1,
-};
-
 export const TOPPINGS: readonly Topping[] = ['negi', 'egg'];
+
+export type MenuId = 'soy' | 'negiRamen';
+
+/** 면은 어느 메뉴나 한 그릇분이다. `without`은 빼 달라는 요청이 나올 수 있는 토핑이다. */
+export const MENUS: Readonly<
+  Record<
+    MenuId,
+    {
+      readonly price: number;
+      readonly toppings: Readonly<Record<Topping, number>>;
+      readonly without: Topping | null;
+    }
+  >
+> = {
+  soy: { price: 8_000, toppings: { negi: 1, egg: 1 }, without: 'negi' },
+  negiRamen: { price: 9_500, toppings: { negi: 2, egg: 1 }, without: null },
+};
+export const MENU_IDS = Object.keys(MENUS) as MenuId[];
+export const DEBUT_WEIGHT = 2;
+
+export type ShopId =
+  | 'negiRamen'
+  | 'tonkotsu'
+  | 'chashu'
+  | 'moodeum'
+  | 'extraBasket'
+  | 'bigPot'
+  | 'noodleStand'
+  | 'bigBoard'
+  | 'fridge'
+  | 'stove';
+
+/** 마감 정산의 열 칸. 순서가 화면의 순서다. `made`가 아니면 아직 살 수 없다. */
+export const SHOP: Readonly<
+  Record<ShopId, { readonly price: number; readonly made: boolean }>
+> = {
+  negiRamen: { price: 20_000, made: true },
+  tonkotsu: { price: 60_000, made: false },
+  chashu: { price: 80_000, made: false },
+  moodeum: { price: 60_000, made: false },
+  extraBasket: { price: 20_000, made: false },
+  bigPot: { price: 30_000, made: false },
+  noodleStand: { price: 30_000, made: false },
+  bigBoard: { price: 20_000, made: false },
+  fridge: { price: 20_000, made: false },
+  stove: { price: 50_000, made: false },
+};
+export const SHOP_IDS = Object.keys(SHOP) as ShopId[];
+/** 사고 나서도 내일 손님 한 명마다 남겨야 하는 돈 */
+export const RESERVE_PER_GUEST = 3_000;
 
 export const NEGI_SLICES = 14;
 export const NEGI_SLICE_WIDTH = 20;
