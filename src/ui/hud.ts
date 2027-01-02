@@ -31,7 +31,6 @@ import { createEnding } from './ending';
 import { createLedger, createNote } from './ledger';
 import { createPrepPanel } from './prep';
 
-/** 캠페인을 여는 동안 앱과 주고받는 것. `signal`이 끊기면 화면을 버린다. */
 export type Session = {
   readonly signal: AbortSignal;
   saves(): boolean;

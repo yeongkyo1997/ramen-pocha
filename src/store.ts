@@ -38,7 +38,6 @@ function memory(): Backing {
   };
 }
 
-/** 탭 하나의 저장. 나중에 `claim`한 탭만 쓸 수 있다. */
 export function createStore(shared: Backing | null, tab: string) {
   const backing = shared ?? memory();
   let failed = !shared;
@@ -49,8 +48,7 @@ export function createStore(shared: Backing | null, tab: string) {
     return !claimed || owner === null || owner === tab;
   };
 
-  /** 다른 탭이 가져갔으면 쓰지 않고 false를 돌려준다. */
-  function change(write: () => void) {
+  function writeIfOwner(write: () => void) {
     if (!owns()) return false;
     try {
       write();
@@ -79,11 +77,11 @@ export function createStore(shared: Backing | null, tab: string) {
       return text === null ? null : decode(text);
     },
     save: (state: GameState) =>
-      change(() => backing.setItem(KEYS.campaign, encode(state))),
-    clear: () => change(() => backing.removeItem(KEYS.campaign)),
+      writeIfOwner(() => backing.setItem(KEYS.campaign, encode(state))),
+    clear: () => writeIfOwner(() => backing.removeItem(KEYS.campaign)),
     endings,
     seeEnding(ending: Ending) {
-      change(() =>
+      writeIfOwner(() =>
         backing.setItem(KEYS.endings, encodeEndings([...endings(), ending])),
       );
     },

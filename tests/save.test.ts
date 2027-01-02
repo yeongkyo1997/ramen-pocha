@@ -24,8 +24,8 @@ import {
   run,
   SEED,
   startCut,
-  stocked,
   tick,
+  withPreppedStock,
 } from './helpers';
 
 const reload = (state: GameState): GameState => {
@@ -54,8 +54,7 @@ const moments = (state: GameState): string[] => {
   ];
 };
 
-/** 첫날부터 엔딩까지 장사한다. 행동마다 `keep`이 돌려준 상태로 이어 간다. */
-function campaign(keep: (state: GameState) => GameState) {
+function playToEnding(keep: (state: GameState) => GameState) {
   let state = keep(newCampaign(SEED));
   const seen = new Set<string>();
   const history: GameState[] = [];
@@ -70,7 +69,7 @@ function campaign(keep: (state: GameState) => GameState) {
     if (state.day === 1) act(...READY);
     else {
       act(buy({ noodle: 1, negi: 1, egg: 1 }), ...NEGI, ...EGG);
-      if (state.day % 3) to(stocked(state));
+      if (state.day % 3) to(withPreppedStock(state));
     }
     act({ kind: 'openShop' });
     for (let step = 0; state.phase === 'service'; step += 1) {
@@ -88,8 +87,8 @@ function campaign(keep: (state: GameState) => GameState) {
 }
 
 test('행동마다 저장했다 읽어도 12일 캠페인이 똑같이 이어진다', () => {
-  const played = campaign(reload);
-  expect(played.history).toEqual(campaign((state) => state).history);
+  const played = playToEnding(reload);
+  expect(played.history).toEqual(playToEnding((state) => state).history);
   for (const moment of [
     'prep',
     'cutting',

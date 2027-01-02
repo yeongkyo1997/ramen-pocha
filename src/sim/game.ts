@@ -155,7 +155,6 @@ export type Progress = {
   readonly best: Readonly<Record<Topping, number | null>>;
 };
 
-/** `morning`은 그날 아침의 상태다. 오늘을 처음부터 할 때 여기로 돌아간다. */
 type Campaign = Progress & { readonly morning: Progress };
 
 export type CutSaid = {

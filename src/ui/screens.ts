@@ -12,10 +12,6 @@ type Events = Omit<Session, 'signal'> & {
   onReclaim(): void;
 };
 
-/**
- * 시작 화면, 게임 화면, 다른 탭 화면 가운데 하나를 보여준다. 게임 화면은 캠페인을
- * 열 때마다 새로 만들어서, 펼친 장부나 엔딩 문장 같은 기억이 남지 않는다.
- */
 export function createHud(root: HTMLElement, events: Events) {
   const title = createTitle(root, events);
   const away = element('div', 'cover', root);
@@ -44,8 +40,8 @@ export function createHud(root: HTMLElement, events: Events) {
   return {
     render(app: App) {
       title.render(app.screen === 'title' ? app : null);
-      const taken = away.hidden && app.screen === 'away';
-      away.hidden = app.screen !== 'away';
+      const taken = away.hidden && app.screen === 'takenOver';
+      away.hidden = app.screen !== 'takenOver';
       if (taken) reclaim.focus();
       if (app.screen === 'game') {
         game ??= open();
