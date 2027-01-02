@@ -15,3 +15,4 @@ bun run check    # 타입 검사, 린트, 테스트, 빌드
 ## 만든 것들
 
 - 효과음: Stable Audio 3 Small SFX (Stability AI)
+- 음악: ACE Music V1 Flash
