@@ -103,6 +103,7 @@ function holdButton(
 ) {
   const node = element('button', 'hit', parent);
   node.type = 'button';
+  node.dataset.sound = 'none';
   node.setAttribute('aria-label', name);
   let by: number | 'key' | null = null;
   const down = (source: number | 'key') => {

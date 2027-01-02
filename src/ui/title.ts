@@ -3,6 +3,7 @@ import type { Ending } from '../sim/debt';
 import { createConfirm } from './confirm';
 import { button, coveredBy, element, setText } from './dom';
 import { ENDINGS } from './ending';
+import { createSoundSwitches, type SoundControl } from './sound';
 
 type Title = Extract<App, { screen: 'title' }>;
 
@@ -10,8 +11,9 @@ const ENDING_ORDER = Object.keys(ENDINGS) as Ending[];
 
 export function createTitle(
   root: HTMLElement,
-  { onContinue, onNew }: { onContinue(): void; onNew(): void },
+  events: SoundControl & { onContinue(): void; onNew(): void },
 ) {
+  const { onContinue, onNew } = events;
   const panel = element('section', 'title', root);
   panel.setAttribute('aria-label', '시작 화면');
   const head = element('div', 'title-head', panel);
@@ -46,6 +48,13 @@ export function createTitle(
     },
     actions,
   );
+  const switches = createSoundSwitches(panel, events);
+  element(
+    'p',
+    'credits',
+    panel,
+    '만든 것들 · 효과음 Stable Audio 3 Small SFX (Stability AI)',
+  );
   const confirm = createConfirm(root, {
     name: '새로 시작 확인',
     back: '그만두기',
@@ -65,6 +74,7 @@ export function createTitle(
       panel.hidden = !title;
       if (!title) return ask(false);
       save = title.save;
+      switches.render();
       seen.hidden = title.endings.length === 0;
       for (const { ending, slot } of slots) {
         const known = title.endings.includes(ending);

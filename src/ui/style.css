@@ -1108,6 +1108,21 @@ body {
   gap: 8px;
 }
 
+.sound {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+#hud .title .sound button {
+  flex: 1;
+}
+
+#hud .title .credits {
+  color: #8a8d99;
+  font-size: 12px;
+}
+
 @media (orientation: landscape) {
   .title {
     top: 0;
