@@ -1,6 +1,12 @@
 import type { Action, GameState } from '../sim/game';
 import { servingsLeft } from '../sim/kitchen';
-import { BUNDLES, guestsPerNight, type Ingredient } from '../sim/rules';
+import {
+  BUNDLES,
+  CUT,
+  guestsPerNight,
+  type Ingredient,
+  SOY_RAMEN,
+} from '../sim/rules';
 import { NO_ORDER, type Order, orderCost, suggestOrder } from '../sim/stock';
 import { button, element, setText, won } from './dom';
 
@@ -124,6 +130,12 @@ export function createNote(root: HTMLElement) {
   const note = element('div', 'note', root);
   const bowls = element('p', '', note);
   const left = element('p', '', note);
+  element(
+    'p',
+    '',
+    note,
+    `올릴 것: 파 ${SOY_RAMEN[CUT.negi]} · 달걀 ${SOY_RAMEN[CUT.egg]}`,
+  );
   return {
     render(state: GameState, open: boolean) {
       note.hidden = !open;

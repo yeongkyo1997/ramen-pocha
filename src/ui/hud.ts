@@ -4,9 +4,17 @@ import {
   type Night,
   type Phase,
   reduce,
+  type Seat,
   type SeatIndex,
 } from '../sim/game';
-import { GAME_HOUR_MS, nightMs, OPENING_HOUR, PREP_SLOTS } from '../sim/rules';
+import type { Grade, Reason } from '../sim/grade';
+import {
+  GAME_HOUR_MS,
+  nightMs,
+  OPENING_HOUR,
+  PREP_SLOTS,
+  TIP_BEST,
+} from '../sim/rules';
 import { sellable } from '../sim/stock';
 import type { Placement } from '../stage/stage';
 import { createCooking } from './cooking';
@@ -19,6 +27,33 @@ const PHASE_LABEL: Record<Phase, string> = {
   service: '밤 영업',
   closing: '마감 정산',
 };
+
+const GRADE_WORD: Readonly<Record<Grade, string>> = {
+  poor: '아쉬움',
+  good: '좋음',
+  best: '최고',
+};
+const REASON_WORD: Readonly<Record<Reason, string>> = {
+  noodleUnder: '면이 덜 익었어요',
+  noodleOver: '면이 불었어요',
+  waterUnder: '국물이 싱거워요',
+  waterOver: '면이 식었어요',
+  brothUnder: '국물이 적어요',
+  brothOver: '국물이 넘쳐요',
+  topping: '토핑이 달라요',
+};
+
+function seatText(seat: NonNullable<Seat>) {
+  if (seat.kind === 'waiting') return '라멘 내기';
+  const { grade, reason } = seat;
+  const detail =
+    grade === 'best'
+      ? `팁 ${won(TIP_BEST)}`
+      : reason
+        ? REASON_WORD[reason]
+        : '';
+  return `${GRADE_WORD[grade]}\n${detail}`;
+}
 
 const NOON = 12;
 
@@ -85,6 +120,8 @@ export function createHud(
 
   const summary = element('div', 'summary', root);
   const earned = element('p', 'earned', summary);
+  const ramen = element('p', '', summary);
+  const tips = element('p', '', summary);
   const total = element('p', '', summary);
   const ranOut = element('p', '', summary, '간장 라멘이 품절이었어요');
   send('다음 날로', { kind: 'startNextDay' }, summary);
@@ -128,15 +165,17 @@ export function createHud(
       node.hidden = !seat;
       node.disabled =
         reduce(state, { kind: 'serve', seat: index as SeatIndex }) === state;
-      if (seat)
-        setText(node, seat.kind === 'waiting' ? '라멘 내기' : '먹는 중');
+      node.classList.toggle('eating', seat?.kind === 'eating');
+      if (seat) setText(node, seatText(seat));
     });
 
     cooking.render(state);
 
     summary.hidden = state.phase !== 'closing';
     if (state.phase === 'closing') {
-      setText(earned, `오늘 번 돈 ${won(state.earned)}`);
+      setText(earned, `오늘 번 돈 ${won(state.earned + state.tips)}`);
+      setText(ramen, `라멘 ${won(state.earned)}`);
+      setText(tips, `팁 ${won(state.tips)}`);
       setText(total, `가진 돈 ${won(state.money)}`);
       ranOut.hidden = !state.soldOut;
     }

@@ -20,6 +20,8 @@ import {
   BROTH_GOOD_MS,
   BROTH_MAX_MS,
   NOODLE_GOOD_MS,
+  TOPPINGS,
+  type Topping,
   WATER_GOOD_MS,
 } from '../sim/rules';
 import type { Placement, ScreenRect } from '../stage/stage';
@@ -28,6 +30,10 @@ import { element, setText, tapButton } from './dom';
 const SEATS: readonly SeatIndex[] = [0, 1, 2];
 const BASKET_NAME = ['왼쪽 건지개', '오른쪽 건지개'] as const;
 const BOWL_NAME = ['왼쪽 그릇', '가운데 그릇', '오른쪽 그릇'] as const;
+const TUB_NAME: Readonly<Record<Topping, string>> = {
+  negi: '파 통',
+  egg: '달걀 통',
+};
 const SAID_MS = 1_200;
 const NOODLE_SCALE_MS = 16_000;
 const WATER_SCALE_MS = 2_300;
@@ -164,6 +170,13 @@ export function createCooking(
     dispatch,
   );
 
+  const tubs = TOPPINGS.map((topping) => {
+    const add: Action = { kind: 'addTopping', topping };
+    const node = tapButton('', () => dispatch(add), layer, 'hit');
+    node.setAttribute('aria-label', TUB_NAME[topping]);
+    return { topping, add, node };
+  });
+
   const bowls = SEATS.map((seat) => {
     const node = tapButton(
       '',
@@ -181,13 +194,20 @@ export function createCooking(
   });
 
   let selected: SeatIndex | null = null;
+  const tools = element('div', 'bowl-tools', layer);
+  const remove = tapButton(
+    '빼기',
+    () => dispatch({ kind: 'removeTopping' }),
+    tools,
+    'ghost',
+  );
   const empty = tapButton(
     '비우기',
     () => {
       if (selected !== null) dispatch({ kind: 'emptyBowl', seat: selected });
     },
-    layer,
-    'empty ghost',
+    tools,
+    'ghost',
   );
   const word = element('p', 'word', layer);
   word.setAttribute('role', 'status');
@@ -221,6 +241,9 @@ export function createCooking(
         node.setAttribute('aria-pressed', String(selected === seat));
         broth(brothIncludingPour(kitchen, seat, elapsed));
       });
+      for (const { add, node } of tubs)
+        node.disabled = reduce(state, add) === state;
+      remove.disabled = reduce(state, { kind: 'removeTopping' }) === state;
       empty.disabled =
         selected === null ||
         reduce(state, { kind: 'emptyBowl', seat: selected }) === state;
@@ -249,6 +272,7 @@ export function createCooking(
         gauges.style.width = `${rect.width}px`;
       });
       put(pot, placement.pot);
+      for (const { topping, node } of tubs) put(node, placement.tubs[topping]);
     },
   };
 }
