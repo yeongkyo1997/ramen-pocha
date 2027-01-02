@@ -52,7 +52,7 @@ import {
   words,
 } from './schema';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 const stockShape = {
   noodle: number,
@@ -146,11 +146,17 @@ const request: Schema<Request> = nullable(
 );
 const guestType = words({ normal: true, hurry: true, gourmet: true });
 const visitor: Schema<Visitor> = object({
+  id: number,
   type: guestType,
   request,
   pick: number,
 });
-const guest: Schema<Guest> = object({ type: guestType, request, menu });
+const guest: Schema<Guest> = object({
+  id: number,
+  type: guestType,
+  request,
+  menu,
+});
 
 const cutting: Schema<Cutting> = tagged('ingredient', {
   negi: object({
