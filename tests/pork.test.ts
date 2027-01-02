@@ -62,7 +62,7 @@ function seatedNight(
 }
 
 const guestOf = (menu: MenuId, request: Guest['request'] = null): Guest => ({
-  id: 0,
+  arrivalIndex: 0,
   type: 'normal',
   menu,
   request,

@@ -1094,7 +1094,7 @@ test('끓는 중에 마감하면 다 끓은 솥이 되고, 한 번 끓인 도매
 });
 
 const guest = (type: GuestType, request: Guest['request'] = null): Guest => ({
-  id: 0,
+  arrivalIndex: 0,
   menu: 'soy',
   type,
   request,

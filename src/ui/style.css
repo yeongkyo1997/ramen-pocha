@@ -126,7 +126,7 @@ body {
   position: absolute;
   top: 0;
   left: 0;
-  transform: translate(-50%, -100%);
+  transform: translateX(-50%);
   padding: 3px 8px;
   border-radius: 10px;
   background: #fff3df;
@@ -185,7 +185,6 @@ body {
   color: #23180a;
 }
 
-/* 세로 화면에서는 줄 선 손님의 귀가 쪽지 사이로 보인다 */
 @media (orientation: portrait) {
   #hud .seat {
     max-width: 76px;

@@ -191,7 +191,7 @@ export function createStage(
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
-    guests.frame(width > height);
+    guests.restageFor(width > height);
     burners.applyAfterView();
     upgrades.applyAfterView();
     cookware.applyAfterView();

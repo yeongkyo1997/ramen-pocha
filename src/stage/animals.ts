@@ -52,12 +52,11 @@ type Look = {
   readonly hand: number;
   readonly head: number;
   readonly body: readonly [radius: number, length: number];
-  /** droop는 귀가 기분에 따라 처지는 비율이다. */
   readonly ears: {
     readonly x: number;
     readonly y: number;
     readonly tilt: number;
-    readonly droop: number;
+    readonly droopScale: number;
     readonly parts: (ear: 'earL' | 'earR', side: Side) => Part[];
   };
   readonly face: readonly Part[];
@@ -97,7 +96,7 @@ const LOOKS: Readonly<Record<Animal, Look>> = {
       x: 0.095,
       y: 0.2,
       tilt: 0,
-      droop: 1,
+      droopScale: 1,
       parts: roundEar(0x9a6a44, 0xf0b8a0),
     },
     face: [...eyes(0.14, 0.055, 0.13), ...snout(0xf3dfc0)],
@@ -112,7 +111,7 @@ const LOOKS: Readonly<Record<Animal, Look>> = {
       x: 0.115,
       y: 0.205,
       tilt: -0.35,
-      droop: -0.3,
+      droopScale: -0.3,
       parts: (ear, side) => [
         part(ear, ball(0.05), 0x8a5a34, [side * 0.012, -0.055, -0.01], {
           scale: [0.6, 1.5, 0.9],
@@ -131,7 +130,7 @@ const LOOKS: Readonly<Record<Animal, Look>> = {
       x: 0.095,
       y: 0.2,
       tilt: 0,
-      droop: 1,
+      droopScale: 1,
       parts: roundEar(0x2a2628, 0x4a4448),
     },
     face: [
@@ -154,7 +153,7 @@ const LOOKS: Readonly<Record<Animal, Look>> = {
       x: 0.08,
       y: 0.225,
       tilt: 0.2,
-      droop: 1,
+      droopScale: 1,
       parts: (ear) => [
         part(ear, ball(0.036), 0xe8a552, [0, 0.008, 0], {
           scale: [1, 1, 0.6],
@@ -183,7 +182,7 @@ const LOOKS: Readonly<Record<Animal, Look>> = {
       x: 0.05,
       y: 0.2,
       tilt: 0.16,
-      droop: 1,
+      droopScale: 1,
       parts: (ear) => [
         part(ear, capsule(0.034, 0.18), 0xf6f1ea, [0, 0.11, 0]),
         part(ear, capsule(0.018, 0.15), 0xf08a9a, [0, 0.11, -0.024]),
@@ -204,7 +203,7 @@ const LOOKS: Readonly<Record<Animal, Look>> = {
       x: 0.085,
       y: 0.185,
       tilt: 0.2,
-      droop: 1,
+      droopScale: 1,
       parts: (ear) => [
         part(ear, cone(0.06, 0.15, 4), 0xe8702a, [0, 0.055, 0]),
         part(ear, cone(0.03, 0.09, 4), 0x3a2018, [0, 0.05, -0.035]),
@@ -309,7 +308,6 @@ function geometryOf(look: Look, bones: Record<BoneName, THREE.Bone>) {
   return mergeGeometries(pieces);
 }
 
-/** 동물마다 합친 모양을 한 번만 만들고, 손님마다 뼈만 따로 둔다. */
 export function createAnimals() {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,

@@ -207,7 +207,7 @@ export const cookBowl = (state: GameState, seat: SeatIndex) =>
   run(state, select(seat), ...boil(11_000, 1_200), ...pour(1_600));
 
 export const NORMAL: Guest = {
-  id: 0,
+  arrivalIndex: 0,
   type: 'normal',
   request: null,
   menu: 'soy',

@@ -12,22 +12,24 @@ import {
   withPreppedStock,
 } from './helpers';
 
-const visitor = (id: number) => ({
-  id,
+const visitor = (arrivalIndex: number) => ({
+  arrivalIndex,
   type: 'normal' as const,
   request: null,
   pick: 0,
 });
 
 const idsOf = (state: GameState) => [
-  ...night(state).seats.flatMap((seat) => (seat ? [seat.guest.id] : [])),
-  ...night(state).line.map((waiting) => waiting.guest.id),
+  ...night(state).seats.flatMap((seat) =>
+    seat ? [seat.guest.arrivalIndex] : [],
+  ),
+  ...night(state).line.map((waiting) => waiting.guest.arrivalIndex),
 ];
 
 test('온 순서가 자리와 줄의 손님에게 남고 저장해도 그대로다', () => {
   const busy = { ...withPreppedStock(morning(9, 0, 400_000)), reputation: 150 };
   let state = reduce(busy, { kind: 'openShop' });
-  const ids = night(state).arrivals.map(({ guest }) => guest.id);
+  const ids = night(state).arrivals.map(({ guest }) => guest.arrivalIndex);
   expect(ids).toEqual(ids.map((_, order) => order));
   while (!night(state).line.length) state = reduce(state, tick(100));
 
@@ -38,10 +40,12 @@ test('온 순서가 자리와 줄의 손님에게 남고 저장해도 그대로�
   if (loaded.kind !== 'exact') throw new Error(loaded.kind);
   expect(idsOf(loaded.state)).toEqual(onFloor);
 
-  const queued = night(state).line[0]?.guest.id;
-  while (night(state).line.some(({ guest }) => guest.id === queued))
+  const queued = night(state).line[0]?.guest.arrivalIndex;
+  while (night(state).line.some(({ guest }) => guest.arrivalIndex === queued))
     state = reduce(state, tick(100));
-  expect(night(state).seats.map((seat) => seat?.guest.id)).toContain(queued);
+  expect(night(state).seats.map((seat) => seat?.guest.arrivalIndex)).toContain(
+    queued,
+  );
 });
 
 test('인내심과 먹는 시간이 얼마 남았는지가 몸짓을 정한다', () => {

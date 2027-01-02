@@ -10,9 +10,13 @@ const ANIMALS: Readonly<Record<GuestType, readonly Animal[]>> = {
   gourmet: ['fox'],
 };
 
-export function animalOf(type: GuestType, day: number, id: number): Animal {
+export function animalOf(
+  type: GuestType,
+  day: number,
+  arrivalIndex: number,
+): Animal {
   const animals = ANIMALS[type];
-  return animals[(day + id) % animals.length] as Animal;
+  return animals[(day + arrivalIndex) % animals.length] as Animal;
 }
 
 export type Point = readonly [x: number, z: number];
@@ -22,7 +26,6 @@ export const SEAT_SPOTS = [
   [0, 0.8],
   [-0.54, 0.8],
 ] as const satisfies readonly Point[];
-/** 줄 선 손님의 귀가 쪽지에 가리지 않게, 가로 화면에서는 자리에 더 붙어 낮게 선다. */
 export const LINE = {
   tall: { x: 0.32, z: 1.32, y: 0.62 },
   wide: { x: 0.3, z: 1, y: 0.48 },
@@ -41,7 +44,6 @@ const pointOf = ({ row, index }: Spot, line: LinePlace): Point =>
     ? (SEAT_SPOTS[index] as Point)
     : [index ? -line.x : line.x, line.z];
 
-/** 자리와 줄 사이는 의자 뒤의 통로로 드나든다. */
 const aisleBehind = (x: number): Point => [x, AISLE_Z];
 
 export type Mood = 'fed' | 'angry' | 'giveup' | 'quiet';
@@ -57,13 +59,13 @@ const exitPath: Readonly<Record<Spot['row'], (from: Point) => Point[]>> = {
   },
 };
 
-/** 속도는 m/ms, delay는 걷기 전에 제자리에서 보내는 시간이다. */
-const EXITS: Readonly<Record<Mood, { delay: number; speed: number }>> = {
-  fed: { delay: 300, speed: 0.0009 },
-  angry: { delay: 1_100, speed: 0.0017 },
-  giveup: { delay: 0, speed: 0.0007 },
-  quiet: { delay: 300, speed: 0.0009 },
-};
+const EXITS: Readonly<Record<Mood, { delayMs: number; metersPerMs: number }>> =
+  {
+    fed: { delayMs: 300, metersPerMs: 0.0009 },
+    angry: { delayMs: 1_100, metersPerMs: 0.0017 },
+    giveup: { delayMs: 0, metersPerMs: 0.0007 },
+    quiet: { delayMs: 300, metersPerMs: 0.0009 },
+  };
 
 const ENTRY_SPEED: Readonly<Record<GuestType, number>> = {
   normal: 0.001,
@@ -72,17 +74,16 @@ const ENTRY_SPEED: Readonly<Record<GuestType, number>> = {
 };
 
 export type Actor = {
-  readonly id: number;
+  readonly arrivalIndex: number;
   readonly type: GuestType;
   readonly animal: Animal;
   readonly spot: Spot;
   readonly leavesAt: number;
   readonly eating: boolean;
   readonly mood: Mood | null;
-  /** 지금 움직임이 시작한 밤의 시각 */
-  readonly since: number;
-  readonly delay: number;
-  readonly speed: number;
+  readonly moveStartedAt: number;
+  readonly delayMs: number;
+  readonly metersPerMs: number;
   readonly path: readonly Point[];
 };
 
@@ -94,8 +95,11 @@ const lengthOf = (path: readonly Point[]) =>
     return sum + Math.hypot(x - fromX, z - fromZ);
   }, 0);
 
-export function walkOf({ path, since, delay, speed }: Actor, elapsed: number) {
-  let walked = Math.max(0, elapsed - since - delay) * speed;
+export function walkOf(
+  { path, moveStartedAt, delayMs, metersPerMs }: Actor,
+  elapsed: number,
+) {
+  let walked = Math.max(0, elapsed - moveStartedAt - delayMs) * metersPerMs;
   const rest = lengthOf(path) - walked;
   for (let index = 1; index < path.length; index += 1) {
     const [fromX, fromZ] = path[index - 1] as Point;
@@ -161,12 +165,11 @@ function leave(actor: Actor, elapsed: number): Actor {
     ...actor,
     ...EXITS[mood],
     mood,
-    since: elapsed,
+    moveStartedAt: elapsed,
     path: exitPath[spot.row](hereOf(actor, elapsed)),
   };
 }
 
-/** previous가 없으면(이어하기, 새 화면) 걸어 들어오지 않고 바로 자리에 둔다. */
 export function nextCast(
   previous: Cast | null,
   day: number,
@@ -175,33 +178,35 @@ export function nextCast(
 ): Cast {
   const { elapsed } = night;
   const present = presentOn(night);
-  const here = new Set(present.map(({ guest }) => guest.id));
+  const here = new Set(present.map(({ guest }) => guest.arrivalIndex));
   const before = previous ?? [];
   const leaving = before
-    .filter((actor) => actor.mood || !here.has(actor.id))
+    .filter((actor) => actor.mood || !here.has(actor.arrivalIndex))
     .map((actor) => (actor.mood ? actor : leave(actor, elapsed)))
     .filter((actor) => walkOf(actor, elapsed).rest > 0);
   const staying = present.map(({ guest, leavesAt, spot, eating }): Actor => {
-    const { id, type } = guest;
-    const old = before.find((actor) => actor.id === id && !actor.mood);
+    const { arrivalIndex, type } = guest;
+    const old = before.find(
+      (actor) => actor.arrivalIndex === arrivalIndex && !actor.mood,
+    );
     if (old && sameSpot(old.spot, spot)) return { ...old, leavesAt, eating };
     const to = pointOf(spot, place);
     const from = old ? hereOf(old, elapsed) : STREET;
     const via = spot.row === 'seat' ? [aisleBehind(to[0])] : [];
     const occupant = leaving.find(
-      (actor) => actor.since === elapsed && sameSpot(actor.spot, spot),
+      (actor) => actor.moveStartedAt === elapsed && sameSpot(actor.spot, spot),
     );
     return {
-      id,
+      arrivalIndex,
       type,
-      animal: animalOf(type, day, id),
+      animal: animalOf(type, day, arrivalIndex),
       spot,
       leavesAt,
       eating,
       mood: null,
-      since: elapsed,
-      delay: occupant ? occupant.delay + 200 : 0,
-      speed: ENTRY_SPEED[type],
+      moveStartedAt: elapsed,
+      delayMs: occupant ? occupant.delayMs + 200 : 0,
+      metersPerMs: ENTRY_SPEED[type],
       path: previous ? [from, ...via, to] : [to],
     };
   });
