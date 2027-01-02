@@ -140,7 +140,7 @@ export const SHOP: Readonly<
   moodeum: { price: 60_000, made: true },
   extraBasket: { price: 20_000, made: true },
   bigPot: { price: 30_000, made: true },
-  noodleStand: { price: 30_000, made: false },
+  noodleStand: { price: 30_000, made: true },
   bigBoard: { price: 20_000, made: true },
   fridge: { price: 20_000, made: true },
   stove: { price: 50_000, made: false },
@@ -249,6 +249,7 @@ export const NOODLE_GOOD_MS = [10_000, 13_000] as const;
 export const DRAIN_COOK_RATE = 0.25;
 export const DRAIN_MIN_MS = 200;
 export const WATER_GOOD_MS = [900, 1_700] as const;
+export const RACK_HOLD_MS = 20_000;
 export const BROTH_GOOD_MS = [1_500, 1_700] as const;
 export const BROTH_MAX_MS = 2_300;
 

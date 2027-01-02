@@ -11,6 +11,7 @@ import {
   MENUS,
   type MenuId,
   NOODLE_GOOD_MS,
+  RACK_HOLD_MS,
   REBOIL_MS,
   type Stock,
   type Topping,
@@ -39,6 +40,10 @@ export type ReadyBowl = Bowl & {
   readonly broth: Broth;
 };
 export type Basket = { readonly droppedAt: number } | null;
+export type Rack = {
+  readonly noodle: Noodle;
+  readonly hungAt: number;
+} | null;
 
 export type Hold =
   | {
@@ -56,7 +61,7 @@ export type Hold =
   | null;
 
 export type Said = {
-  readonly part: 'noodle' | 'broth';
+  readonly part: 'noodle' | 'broth' | 'rack';
   readonly seat: SeatIndex;
   readonly at: number;
 } | null;
@@ -64,6 +69,7 @@ export type Said = {
 export type Kitchen = {
   readonly bowls: readonly [Bowl, Bowl, Bowl];
   readonly baskets: readonly [Basket, Basket, Basket];
+  readonly rack: Rack;
   readonly hold: Hold;
   readonly selected: SeatIndex | null;
   readonly said: Said;
@@ -90,6 +96,7 @@ const EMPTY_BOWL: Bowl = {
 export const EMPTY_KITCHEN: Kitchen = {
   bowls: [EMPTY_BOWL, EMPTY_BOWL, EMPTY_BOWL],
   baskets: [null, null, null],
+  rack: null,
   hold: null,
   selected: null,
   said: null,
@@ -104,6 +111,14 @@ const judge = (
 
 export const cookedMs = ({ boiledMs, drainMs }: Noodle) =>
   boiledMs + drainMs * DRAIN_COOK_RATE;
+/** 받침대에 건 면은 `RACK_HOLD_MS`를 넘긴 시간만큼만 더 붇는다. */
+export const hungNoodle = (
+  { noodle, hungAt }: NonNullable<Rack>,
+  now: number,
+): Noodle => ({
+  ...noodle,
+  boiledMs: noodle.boiledMs + Math.max(0, now - hungAt - RACK_HOLD_MS),
+});
 export const noodleVerdict = (noodle: Noodle) =>
   judge(cookedMs(noodle), NOODLE_GOOD_MS);
 export const waterVerdict = (noodle: Noodle) =>
@@ -139,6 +154,7 @@ export function canStillFill(station: Station, seat: SeatIndex, kind: BrothId) {
   const noodleLeft =
     (!other && noodle !== null) ||
     stock.noodle > 0 ||
+    kitchen.rack !== null ||
     kitchen.baskets.some(Boolean);
   return noodleLeft && (broth?.kind === kind || aheadOf(station, kind) > 0);
 }
@@ -161,7 +177,8 @@ export function servingsLeft(station: Station, menu: MenuId) {
   const full = bowls.filter(bowlReady).length;
   const needBroth = bowls.filter((b) => b.noodle && !b.broth).length;
   const needNoodle = bowls.filter((b) => !b.noodle && b.broth).length;
-  const noodle = stock.noodle + kitchen.baskets.filter(Boolean).length;
+  const noodle =
+    stock.noodle + [...kitchen.baskets, kitchen.rack].filter(Boolean).length;
   const finishNoodle = Math.min(needNoodle, noodle);
   const finishBroth = Math.min(needBroth, broth);
   const fresh = Math.min(noodle - finishNoodle, broth - finishBroth);
@@ -216,7 +233,11 @@ export function pressBasket(
     };
   }
   const seat = kitchen.selected;
-  if (kitchen.hold || seat === null || kitchen.bowls[seat].noodle)
+  if (
+    kitchen.hold ||
+    seat === null ||
+    (kitchen.bowls[seat].noodle && !gear.noodleStand)
+  )
     return station;
   return {
     ...station,
@@ -238,20 +259,45 @@ export function releaseBasket(
   if (hold?.kind !== 'drain' || hold.basket !== index || !basket)
     return station;
   const drainMs = now - hold.since;
-  if (drainMs < DRAIN_MIN_MS)
+  const bowl = kitchen.bowls[hold.seat];
+  if (drainMs < DRAIN_MIN_MS || (bowl.noodle && kitchen.rack))
     return { ...station, kitchen: { ...kitchen, hold: null } };
   const noodle = { boiledMs: hold.since - basket.droppedAt, drainMs };
+  const drained: Kitchen = {
+    ...kitchen,
+    hold: null,
+    baskets: withBasket(kitchen, index, null),
+  };
+  return {
+    ...station,
+    kitchen: bowl.noodle
+      ? {
+          ...drained,
+          rack: { noodle, hungAt: now },
+          said: { part: 'rack', seat: hold.seat, at: now },
+        }
+      : {
+          ...drained,
+          bowls: withBowl(kitchen, hold.seat, { ...bowl, noodle }),
+          said: { part: 'noodle', seat: hold.seat, at: now },
+        },
+  };
+}
+
+export function pressRack(station: Station, now: number): Station {
+  const { kitchen } = station;
+  const { rack, selected } = kitchen;
+  if (!rack || selected === null || kitchen.bowls[selected].noodle)
+    return station;
   return {
     ...station,
     kitchen: {
       ...kitchen,
-      hold: null,
-      baskets: withBasket(kitchen, index, null),
-      bowls: withBowl(kitchen, hold.seat, {
-        ...kitchen.bowls[hold.seat],
-        noodle,
+      rack: null,
+      bowls: withBowl(kitchen, selected, {
+        ...kitchen.bowls[selected],
+        noodle: hungNoodle(rack, now),
       }),
-      said: { part: 'noodle', seat: hold.seat, at: now },
     },
   };
 }

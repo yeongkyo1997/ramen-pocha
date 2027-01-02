@@ -62,8 +62,10 @@ const BROTH_WORD: Readonly<Record<Verdict, string>> = {
 };
 
 function wordFor(kitchen: Kitchen, { part, seat }: NonNullable<Said>) {
-  const { noodle, broth } = kitchen.bowls[seat];
+  const { broth } = kitchen.bowls[seat];
   if (part === 'broth') return broth ? BROTH_WORD[brothVerdict(broth.ms)] : '';
+  const noodle =
+    part === 'rack' ? kitchen.rack?.noodle : kitchen.bowls[seat].noodle;
   if (!noodle) return '';
   const boiled = noodleVerdict(noodle);
   const water = waterVerdict(noodle);

@@ -34,6 +34,7 @@ import {
   type Kitchen,
   pressBasket,
   pressPot,
+  pressRack,
   type Reboils,
   releaseBasket,
   releaseOnPause,
@@ -248,6 +249,7 @@ export type Action =
   | { readonly kind: 'tick'; readonly ms: number }
   | { readonly kind: 'pressBasket'; readonly basket: BasketIndex }
   | { readonly kind: 'releaseBasket'; readonly basket: BasketIndex }
+  | { readonly kind: 'pressRack' }
   | { readonly kind: 'pressPot'; readonly broth: BrothId }
   | { readonly kind: 'releasePot' }
   | { readonly kind: 'selectBowl'; readonly seat: SeatIndex }
@@ -395,6 +397,8 @@ export function reduce(state: GameState, action: Action): GameState {
             releaseBasket(at, action.basket, now),
           )
         : state;
+    case 'pressRack':
+      return isRunning(state) ? cookAndSettle(state, pressRack) : state;
     case 'pressPot':
       return isRunning(state) && brothsOf(state.owned).includes(action.broth)
         ? cookAndSettle(state, (at, now) => pressPot(at, action.broth, now))
