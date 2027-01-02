@@ -1,3 +1,4 @@
+import { drawCalendar, specialOn } from './calendar';
 import type { Cutting } from './cutting';
 import type { Ending } from './debt';
 import type { Discarded } from './freshness';
@@ -32,6 +33,7 @@ import {
   type MenuId,
   type Quality,
   type ShopId,
+  type SpecialDay,
   type Stock,
   SUPPLIERS,
   type Topping,
@@ -50,7 +52,7 @@ import {
   words,
 } from './schema';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 const stockShape = {
   noodle: number,
@@ -98,6 +100,15 @@ const shopItem = words<ShopId>({
   stove: true,
 });
 
+const topping = words<Topping>({ negi: true, egg: true, chashu: true });
+const specialDay = words<SpecialDay>({
+  rain: true,
+  cold: true,
+  festival: true,
+  gourmets: true,
+  sale: true,
+});
+
 const progressShape: { readonly [K in keyof Progress]: Schema<Progress[K]> } = {
   day: number,
   money: number,
@@ -117,10 +128,11 @@ const progressShape: { readonly [K in keyof Progress]: Schema<Progress[K]> } = {
   owned: array(shopItem),
   menus: array(menu),
   debut: array(menu),
+  calendar: array(nullable(specialDay)),
+  sale: nullable(topping),
 };
 const progress: Schema<Progress> = object(progressShape);
 
-const topping = words<Topping>({ negi: true, egg: true, chashu: true });
 const seatIndex = numbers<0 | 1 | 2>({ 0: true, 1: true, 2: true });
 
 const request: Schema<Request> = nullable(
@@ -192,7 +204,7 @@ const seat: Schema<Seat> = nullable(
       guest,
       leavesAt: number,
       price: number,
-      tip: object({ best: number, fast: number }),
+      tip: object({ best: number, fast: number, broth: number }),
       grade: words({ poor: true, good: true, best: true }),
       reason: nullable(
         words({
@@ -270,6 +282,7 @@ const sales: Schema<Sales> = object({
   extra: number,
   bestTips: number,
   fastTips: number,
+  brothTips: number,
 });
 const review = object({ people: number, points: number });
 const reviews: Schema<Reviews> = object({
@@ -369,9 +382,25 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-/** 1판에는 레시피가, 2판까지는 차슈와 돼지뼈 솥이 없었다. */
+/** 4판까지는 특별한 날이 없었다. */
+function withCalendar(morning: unknown) {
+  if (!isRecord(morning)) return morning;
+  const { rng, day } = morning;
+  if (typeof rng !== 'number' || typeof day !== 'number') return morning;
+  const calendar = drawCalendar(rng);
+  const sale = specialOn({ calendar, day }) === 'sale' ? 'negi' : null;
+  return { calendar, sale, ...morning };
+}
+
 function upgradeMorning(version: unknown, morning: unknown) {
-  if ((version !== 1 && version !== 2) || !isRecord(morning)) return morning;
+  if (version === 1 || version === 2)
+    return withCalendar(withPork(version, morning));
+  return version === 3 || version === 4 ? withCalendar(morning) : morning;
+}
+
+/** 1판에는 레시피가, 2판까지는 차슈와 돼지뼈 솥이 없었다. */
+function withPork(version: 1 | 2, morning: unknown) {
+  if (!isRecord(morning)) return morning;
   const { stock, quality, best } = morning;
   if (!isRecord(stock) || !isRecord(quality) || !isRecord(best)) return morning;
   const bought = SUPPLIERS.wholesale.quality;
