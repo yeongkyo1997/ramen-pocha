@@ -438,3 +438,21 @@ export function decodeEndings(text: string): readonly Ending[] {
   const saved = parseJson(text);
   return Array.isArray(saved) ? [...new Set(saved.filter(ending.is))] : [];
 }
+
+export type SoundSettings = {
+  readonly music: boolean;
+  readonly sfx: boolean;
+};
+
+const soundSettings: Schema<SoundSettings> = object({
+  music: boolean,
+  sfx: boolean,
+});
+
+export const encodeSound = (settings: SoundSettings) =>
+  JSON.stringify(settings);
+
+export function decodeSound(text: string): SoundSettings {
+  const saved = parseJson(text);
+  return soundSettings.is(saved) ? saved : { music: true, sfx: true };
+}

@@ -3,9 +3,12 @@ import type { GameState } from './sim/game';
 import {
   decode,
   decodeEndings,
+  decodeSound,
   encode,
   encodeEndings,
+  encodeSound,
   type Loaded,
+  type SoundSettings,
 } from './sim/save';
 
 export type Backing = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -14,6 +17,7 @@ const PREFIX = 'ramen-pocha:';
 export const KEYS = {
   campaign: `${PREFIX}campaign`,
   endings: `${PREFIX}endings`,
+  sound: `${PREFIX}sound`,
   owner: `${PREFIX}owner`,
 };
 
@@ -80,6 +84,10 @@ export function createStore(shared: Backing | null, tab: string) {
       writeIfOwner(() => backing.setItem(KEYS.campaign, encode(state))),
     clear: () => writeIfOwner(() => backing.removeItem(KEYS.campaign)),
     endings,
+    sound: (): SoundSettings => decodeSound(backing.getItem(KEYS.sound) ?? ''),
+    saveSound(settings: SoundSettings) {
+      writeIfOwner(() => backing.setItem(KEYS.sound, encodeSound(settings)));
+    },
     seeEnding(ending: Ending) {
       writeIfOwner(() =>
         backing.setItem(KEYS.endings, encodeEndings([...endings(), ending])),
