@@ -48,7 +48,7 @@ const FORECAST: Readonly<
   gourmets: {
     name: '미식가 모임',
     changes: () =>
-      `손님의 ${percent(gourmets.gourmetShare ?? 0)}가 미식가예요.`,
+      `손님의 ${percent(gourmets.gourmetShareOverride ?? 0)}가 미식가예요.`,
   },
   sale: {
     name: '할인',
@@ -57,7 +57,6 @@ const FORECAST: Readonly<
   },
 };
 
-/** `day`의 예보. 평범한 날이면 null이다. */
 export function forecastText(
   { calendar, sale }: Pick<GameState, 'calendar' | 'sale'>,
   day: number,

@@ -189,7 +189,6 @@ export type Progress = {
   readonly menus: readonly MenuId[];
   readonly debut: readonly MenuId[];
   readonly calendar: Calendar;
-  /** 반값인 토핑. 마감 정산부터는 내일 것이다. */
   readonly sale: Topping | null;
 };
 
@@ -953,7 +952,6 @@ const soldOut = (night: Night): Night => lastCall({ ...night, soldOut: true });
 const isOver = (night: Night) =>
   night.lastCall && night.seats.every((seat) => seat === null);
 
-/** 내일이 할인이면 가진 레시피에 드는 토핑 하나를 뽑는다. */
 function drawSale({
   calendar,
   day,

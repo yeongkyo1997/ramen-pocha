@@ -382,7 +382,6 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-/** 4판까지는 특별한 날이 없었다. */
 function withCalendar(morning: unknown) {
   if (!isRecord(morning)) return morning;
   const { rng, day } = morning;
@@ -394,12 +393,11 @@ function withCalendar(morning: unknown) {
 
 function upgradeMorning(version: unknown, morning: unknown) {
   if (version === 1 || version === 2)
-    return withCalendar(withPork(version, morning));
+    return withCalendar(upgradeFrom1Or2(version, morning));
   return version === 3 || version === 4 ? withCalendar(morning) : morning;
 }
 
-/** 1판에는 레시피가, 2판까지는 차슈와 돼지뼈 솥이 없었다. */
-function withPork(version: 1 | 2, morning: unknown) {
+function upgradeFrom1Or2(version: 1 | 2, morning: unknown) {
   if (!isRecord(morning)) return morning;
   const { stock, quality, best } = morning;
   if (!isRecord(stock) || !isRecord(quality) || !isRecord(best)) return morning;

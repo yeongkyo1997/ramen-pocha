@@ -114,7 +114,6 @@ test('한파에는 앉은 손님이 5초 덜 기다린다', () => {
   expect(patience('cold')).toBe(patience(null) - 5_000);
 });
 
-/** 한 손님에게 최고 등급을 빠르게 내고 먹고 나갈 때까지 기다린다. */
 function served(
   special: SpecialDay | null,
   guest: Guest = NORMAL,
@@ -173,7 +172,6 @@ test('국물 팁은 좋음 이상에만 붙는다', () => {
   });
 });
 
-/** 3일째를 팔 것 없이 마감한다. 4일째가 할인이다. */
 const eveOfSale = (rng: number, state: GameState = morning(3, 100_000)) =>
   run({ ...state, calendar: only(4, 'sale'), rng }, OPEN);
 

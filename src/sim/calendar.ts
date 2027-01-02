@@ -11,11 +11,9 @@ import {
   type SpecialDay,
 } from './rules';
 
-/** 날짜 - 1이 자리다. null은 평범한 날이다. */
 export type Calendar = readonly (SpecialDay | null)[];
 
-/** 손님을 뽑는 난수와 겹치지 않게 시드에 섞는다. */
-const SALT = 0x5ec1a1da;
+const CALENDAR_SEED_SALT = 0x5ec1a1da;
 
 function fits(calendar: Calendar) {
   let row = 0;
@@ -33,9 +31,8 @@ function fits(calendar: Calendar) {
   });
 }
 
-/** 조건에 맞는 순서가 나올 때까지 다시 섞는다. */
 export function drawCalendar(seed: number): Calendar {
-  let state = (seed ^ SALT) >>> 0;
+  let state = (seed ^ CALENDAR_SEED_SALT) >>> 0;
   const open = LAST_DAY - FIRST_SPECIAL_DAY + 1;
   for (;;) {
     const days: (SpecialDay | null)[] = [
