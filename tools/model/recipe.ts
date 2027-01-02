@@ -119,7 +119,6 @@ function box(
 export function nodeOf(body: Body, x: number): string {
   if (body.name === 'board') return 'board';
   const side = x < 470 ? 'left' : 'right';
-  // 건지개가 비면 숨길 수 있게 면은 따로 둔다.
   if (body.name === 'baskets_noodles') return `noodles_${side}`;
   if (BASKET.test(body.name)) return `basket_${side}`;
   const rule = rules.find(

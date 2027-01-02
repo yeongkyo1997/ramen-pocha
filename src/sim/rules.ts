@@ -39,14 +39,11 @@ export const OPENING_HOUR = 18;
 export const PATIENCE_MS = 45_000;
 export const EATING_MS = 5_000;
 
-/** 면이 가장 좋은 익힘. 물을 터는 동안에도 아래 비율만큼 더 익는다. */
 export const NOODLE_GOOD_MS = [10_000, 13_000] as const;
 export const DRAIN_COOK_RATE = 0.25;
-/** 이보다 짧게 누르면 면이 냄비로 돌아간다. */
 export const DRAIN_MIN_MS = 200;
 export const WATER_GOOD_MS = [900, 1_700] as const;
 export const BROTH_GOOD_MS = [1_500, 1_700] as const;
-/** 여기까지 차면 더 부을 수 없다. */
 export const BROTH_MAX_MS = 2_300;
 
 export const ARRIVAL_WEIGHTS: readonly number[] = [1, 2, 4, 4, 2, 1];
