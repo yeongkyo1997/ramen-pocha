@@ -1,6 +1,6 @@
 import { Box3, MathUtils, type PerspectiveCamera, Vector3 } from 'three';
 
-export type View = 'kitchen' | 'front';
+export type View = 'kitchen' | 'front' | 'board';
 
 type Point = readonly [x: number, y: number, z: number];
 type Box = readonly [min: Point, max: Point];
@@ -41,22 +41,31 @@ const BOARD_AND_BOWLS: Box = [
   [0.31, 0.86, -0.39],
 ];
 
+const KITCHEN_HIDDEN: readonly string[] = [
+  'roof',
+  'shelf',
+  'tools',
+  'signs',
+  'lantern_fl',
+  'lantern_fr',
+  'lantern_rl',
+  'lantern_rr',
+];
+
 export const views: Record<View, ViewSpec> = {
   kitchen: {
     frame: [SEAT_TOPS, SEATED_GUESTS, POTS, BASKETS, TUBS, BOARD_AND_BOWLS],
     yaw: -180,
     tall: { pitch: 50, fov: 40 },
     wide: { pitch: 33, fov: 50 },
-    hidden: [
-      'roof',
-      'shelf',
-      'tools',
-      'signs',
-      'lantern_fl',
-      'lantern_fr',
-      'lantern_rl',
-      'lantern_rr',
-    ],
+    hidden: KITCHEN_HIDDEN,
+  },
+  board: {
+    frame: [BOARD_AND_BOWLS],
+    yaw: -180,
+    tall: { pitch: 65, fov: 40 },
+    wide: { pitch: 55, fov: 50 },
+    hidden: KITCHEN_HIDDEN,
   },
   front: {
     frame: [

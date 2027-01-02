@@ -34,7 +34,6 @@ export type CutWord = 'perfect' | 'thick' | 'thin' | 'tap' | 'peeled' | 'torn';
 export type Stroke = {
   readonly cutting: Cutting;
   readonly word: CutWord;
-  /** 손질이 끝났을 때만 점수가 있다. */
   readonly score: number | null;
 };
 
@@ -138,7 +137,6 @@ export function gripped({ taps, shell }: EggCutting, from: Point) {
   return found === -1 ? null : found;
 }
 
-/** 조각이 바깥으로 밀려난 거리. */
 export function pushedOut(piece: number, from: Point, to: Point) {
   const angle = SHELL_ANGLES[piece] ?? 0;
   return Math.max(
