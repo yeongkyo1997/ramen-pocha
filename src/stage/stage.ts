@@ -15,7 +15,7 @@ import {
 } from './cookware';
 import { createGuests } from './guests';
 import type { Pocha } from './pocha';
-import { createFridgeAndBoard } from './upgrades';
+import { createUpgrades } from './upgrades';
 
 type Light = {
   readonly sky: number;
@@ -76,6 +76,7 @@ export type ScreenRect = ScreenPoint & {
 export type Placement = {
   readonly seats: readonly ScreenPoint[];
   readonly baskets: readonly ScreenRect[];
+  readonly rack: ScreenRect;
   readonly bowls: readonly ScreenRect[];
   readonly pots: Readonly<Record<BrothId, ScreenRect>>;
   readonly tubs: Readonly<Record<Topping, ScreenRect>>;
@@ -126,9 +127,9 @@ export function createStage(
   );
   ground.rotation.x = -Math.PI / 2;
   const guests = createGuests();
-  const cookware = createCookware(pocha.root);
+  const upgrades = createUpgrades(pocha.root);
+  const cookware = createCookware(pocha.root, upgrades.third);
   const burners = createBurners(pocha.root);
-  const upgrades = createFridgeAndBoard(pocha.root);
   const boiling = BROTHS.map((broth) => ({ broth, ...createBoiling(broth) }));
   scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
   scene.add(burners.root, upgrades.root, ...boiling.map(({ root }) => root));
@@ -217,6 +218,7 @@ export function createStage(
     listeners.onDraw({
       seats: guests.headAnchors.map(onScreen),
       baskets: HIT_BOXES.baskets.map(around),
+      rack: around(HIT_BOXES.rack),
       bowls: HIT_BOXES.bowls.map(around),
       pots: {
         soy: around(potBox('soy', rise)),
@@ -278,7 +280,7 @@ export function createStage(
       guests.show(night?.seats);
       const gear = gearOf(state?.owned ?? []);
       cookware.show(night, gear);
-      upgrades.show(gear);
+      upgrades.show(gear, night?.kitchen, light.glow);
       rise = potRise(gear);
       burners.show(
         state !== undefined && brothsOf(state.owned).includes('pork'),
