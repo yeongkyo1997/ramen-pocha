@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+export type Ground = 'plain' | 'wet' | 'snowy';
+
 export type StreetLook = {
   readonly lamps: number;
   readonly puddles: boolean;
@@ -234,11 +236,50 @@ function createCobbles() {
   return map;
 }
 
-// 검을수록 젖은 자리다. alphaMap이 되어 바닥 아래의 빛줄기를 비춘다.
-function createPuddles() {
+// 눈이 덜 쌓이는 포차 언저리.
+const SHELTERED = { x: 1.5, from: -0.9, to: 1.6 };
+const SNOW_SPAN_M = 16;
+
+function createSnowCover() {
   const size = 1024;
   const { canvas, context } = canvas2d(size, size);
-  context.fillStyle = '#fff';
+  const perMeter = size / SNOW_SPAN_M;
+  const noise = seeded(17);
+  for (let i = 0; i < 1500; i++) {
+    const x = (noise() - 0.5) * SNOW_SPAN_M;
+    const z = (noise() - 0.5) * SNOW_SPAN_M;
+    const sheltered =
+      Math.abs(x) < SHELTERED.x && z > SHELTERED.from && z < SHELTERED.to;
+    if (sheltered && noise() < 0.93) continue;
+    const cx = (x + SNOW_SPAN_M / 2) * perMeter;
+    const cy = (z + SNOW_SPAN_M / 2) * perMeter;
+    const r = (0.23 + noise() * 0.55) * perMeter;
+    const fade = context.createRadialGradient(cx, cy, 0, cx, cy, r);
+    fade.addColorStop(0, 'rgba(207, 214, 230, 0.7)');
+    fade.addColorStop(1, 'rgba(207, 214, 230, 0)');
+    context.fillStyle = fade;
+    context.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const cover = new THREE.Mesh(
+    new THREE.PlaneGeometry(SNOW_SPAN_M, SNOW_SPAN_M).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({
+      map,
+      transparent: true,
+      depthWrite: false,
+      roughness: 1,
+    }),
+  );
+  cover.position.y = 0.002;
+  return cover;
+}
+
+// 검을수록 젖은 자리다. alphaMap이 되어 바닥 아래의 빛줄기를 비춘다.
+function createPuddles(spread: number, dry: string, wet: number) {
+  const size = 1024;
+  const { canvas, context } = canvas2d(size, size);
+  context.fillStyle = dry;
   context.fillRect(0, 0, size, size);
   const perMeter = size / GROUND_M;
   const noise = seeded(5);
@@ -256,7 +297,7 @@ function createPuddles() {
   ];
   for (const [x, z, radius] of spots)
     for (let i = 0; i < 4; i++) {
-      const r = radius * (0.5 + noise() * 0.5) * perMeter;
+      const r = radius * (0.5 + noise() * 0.5) * spread * perMeter;
       context.save();
       context.translate(
         (x + GROUND_M / 2 + (noise() - 0.5) * radius * 1.4) * perMeter,
@@ -264,7 +305,7 @@ function createPuddles() {
       );
       context.scale(1, 0.6);
       const fade = context.createRadialGradient(0, 0, r * 0.55, 0, 0, r);
-      fade.addColorStop(0, 'rgba(0, 0, 0, 0.6)');
+      fade.addColorStop(0, `rgba(0, 0, 0, ${wet})`);
       fade.addColorStop(1, 'rgba(0, 0, 0, 0)');
       context.fillStyle = fade;
       context.beginPath();
@@ -538,6 +579,40 @@ function buildSide({ units, props }: Side) {
 }
 
 export function createStreet() {
+  const puddleMaps = {
+    plain: createPuddles(1, '#fff', 0.6),
+    wet: createPuddles(1.35, '#ddd', 0.75),
+  };
+  const grounds: Readonly<
+    Record<
+      Ground,
+      {
+        readonly alphaMap: THREE.Texture;
+        readonly color: number;
+        readonly roughness: number;
+        readonly puddles: (night: boolean) => boolean;
+      }
+    >
+  > = {
+    plain: {
+      alphaMap: puddleMaps.plain,
+      color: 0xffffff,
+      roughness: 0.8,
+      puddles: (night) => night,
+    },
+    wet: {
+      alphaMap: puddleMaps.wet,
+      color: 0xc4c6d2,
+      roughness: 0.35,
+      puddles: () => true,
+    },
+    snowy: {
+      alphaMap: puddleMaps.plain,
+      color: 0xffffff,
+      roughness: 0.9,
+      puddles: () => false,
+    },
+  };
   const root = new THREE.Group();
   const lit = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -547,7 +622,9 @@ export function createStreet() {
     map: createAtlas(),
     vertexColors: true,
   });
+  // 더하기로 섞는 빛줄기에 안개가 끼면 하늘빛이 덧칠된다.
   const streak = new THREE.MeshBasicMaterial({
+    fog: false,
     map: createMist(),
     vertexColors: true,
     transparent: true,
@@ -558,14 +635,15 @@ export function createStreet() {
     new THREE.PlaneGeometry(GROUND_M, GROUND_M),
     new THREE.MeshStandardMaterial({
       map: createCobbles(),
-      alphaMap: createPuddles(),
+      alphaMap: puddleMaps.plain,
       transparent: true,
-      roughness: 0.8,
     }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.renderOrder = -1;
-  root.add(ground);
+  const snow = createSnowCover();
+  snow.renderOrder = -0.5;
+  root.add(ground, snow);
 
   const sides = SIDES.map((side) => {
     const kit = buildSide(side);
@@ -601,12 +679,18 @@ export function createStreet() {
 
   return {
     root,
-    show({ lamps, puddles }: StreetLook) {
+    show({ lamps, puddles }: StreetLook, cover: Ground) {
+      const { alphaMap, color, roughness, ...under } = grounds[cover];
+      const wet = under.puddles(puddles);
+      ground.material.alphaMap = alphaMap;
+      ground.material.color.set(color);
+      ground.material.roughness = roughness;
+      snow.visible = cover === 'snowy';
       glow.color.setScalar(lamps);
       streak.color.setScalar(lamps);
-      for (const { reflection } of sides) reflection.visible = puddles;
-      if (ground.material.transparent !== puddles) {
-        ground.material.transparent = puddles;
+      for (const { reflection } of sides) reflection.visible = wet;
+      if (ground.material.transparent !== wet) {
+        ground.material.transparent = wet;
         ground.material.needsUpdate = true;
       }
     },
