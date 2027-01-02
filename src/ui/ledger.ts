@@ -161,7 +161,7 @@ export function createLedger(
   const creditNote = element('p', '', creditBox);
   const menuBox = element('div', 'menus', sheet);
   element('p', '', menuBox, '오늘의 메뉴 · 하나는 켜 둬요');
-  const menuButtons = element('div', 'suppliers', menuBox);
+  const menuButtons = element('div', 'suppliers menu-toggles', menuBox);
   const menuToggles = MENU_IDS.map((menu) => {
     const node = button(
       MENU_NAME[menu],

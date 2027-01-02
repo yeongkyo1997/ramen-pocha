@@ -86,9 +86,8 @@ function potStatusText(
   const pot = pots[broth];
   const reboil = reboils[broth];
   if (pot) return `${pot.servings}그릇`;
-  if (reboil)
-    return `끓는 중 ${Math.ceil((reboil.readyAt - elapsed) / 1_000)}초`;
-  return stock.bone > 0 ? '눌러 끓이기' : '뼈 없음';
+  if (reboil) return `${Math.ceil((reboil.readyAt - elapsed) / 1_000)}초 뒤`;
+  return stock.bone > 0 ? '끓이기' : '뼈 없음';
 }
 
 function holdButton(
@@ -156,12 +155,40 @@ function gauge(
 
 const MIN_HIT = 44;
 
-function put(node: HTMLElement, { x, y, width, height }: ScreenRect) {
+/** 누르는 영역은 가운데를 지키며 44px 이상으로 넓힌다. */
+function grown({ x, y, width, height }: ScreenRect): ScreenRect {
   const w = Math.max(width, MIN_HIT);
   const h = Math.max(height, MIN_HIT);
-  node.style.translate = `${x - (w - width) / 2}px ${y - (h - height) / 2}px`;
-  node.style.width = `${w}px`;
-  node.style.height = `${h}px`;
+  return {
+    x: x - (w - width) / 2,
+    y: y - (h - height) / 2,
+    width: w,
+    height: h,
+  };
+}
+
+function put(node: HTMLElement, rect: ScreenRect) {
+  const { x, y, width, height } = grown(rect);
+  node.style.translate = `${x}px ${y}px`;
+  node.style.width = `${width}px`;
+  node.style.height = `${height}px`;
+}
+
+/**
+ * 나란한 영역이 겹치지 않게 `left`부터 오른쪽으로 밀고, `bottom` 아래로 내려가지 않게 올린다.
+ * 카메라가 도는 동안에는 이웃이 반대쪽에 보이므로, 그때의 `left`와 `bottom`은 따르지 않는다.
+ */
+function apart(rects: readonly ScreenRect[], left: number, bottom: number) {
+  let edge = Number.NEGATIVE_INFINITY;
+  return rects.map((rect, index) => {
+    const box = grown(rect);
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    if (index === 0 && left < middle.x) edge = left;
+    const x = Math.max(box.x, edge);
+    edge = x + box.width;
+    const y = middle.y < bottom ? Math.min(box.y, bottom - box.height) : box.y;
+    return { ...box, x, y };
+  });
 }
 
 export function createCooking(
@@ -319,7 +346,21 @@ export function createCooking(
         const { x, y, width } = rect;
         status.style.translate = `calc(${x + width / 2}px - 50%) calc(${y}px - 100%)`;
       }
-      for (const { topping, node } of tubs) put(node, placement.tubs[topping]);
+      const shown = tubs
+        .filter(({ node }) => !node.hidden)
+        .map(({ topping, node }) => ({ node, rect: placement.tubs[topping] }))
+        .sort((a, b) => a.rect.x - b.rect.x);
+      const spread = apart(
+        shown.map(({ rect }) => rect),
+        Math.max(
+          ...placement.baskets.map(grown).map(({ x, width }) => x + width),
+        ),
+        Math.min(...placement.bowls.map(grown).map(({ y }) => y)),
+      );
+      for (const [index, { node }] of shown.entries()) {
+        const rect = spread[index];
+        if (rect) put(node, rect);
+      }
     },
   };
 }

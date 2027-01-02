@@ -22,10 +22,10 @@ const CUT_LABEL: Readonly<Record<Topping, string>> = {
   chashu: '차슈 손질',
 };
 
-function potText(broth: BrothId, pot: Pot, slots: number) {
+function potText(broth: BrothId, pot: Pot, slots: number, between: string) {
   if (!pot) return `${BROTH_NAME[broth]} 솥이 비었어요`;
   const boiled = `${pot.simmered}칸 끓임 · 진하기 ${Math.round(strength(pot.simmered) * 100)}%`;
-  return `${BROTH_NAME[broth]} ${pot.servings}그릇 · ${brothFreshnessText(pot, slots)}${pot.lit ? '' : ' · 불 꺼짐'}\n${boiled}`;
+  return `${BROTH_NAME[broth]} ${pot.servings}그릇 · ${brothFreshnessText(pot, slots)}${pot.lit ? '' : ' · 불 꺼짐'}${between}${boiled}`;
 }
 
 export function createPrepPanel(
@@ -72,6 +72,7 @@ export function createPrepPanel(
     render(state: GameState) {
       panel.hidden = state.phase !== 'prep' || Boolean(state.cutting);
       if (state.phase !== 'prep') return;
+      panel.classList.toggle('wide', usesChashu(state));
       const { stock, pots } = state;
       const owned = brothsOf(state.owned);
       pips.forEach((pip, index) => {
@@ -82,10 +83,11 @@ export function createPrepPanel(
         bowls,
         `팔 수 있는 라멘 ${sellable(stock, pots, state.menus)}그릇`,
       );
+      const between = owned.length > 1 ? ' · ' : '\n';
       setText(
         soup,
         owned
-          .map((broth) => potText(broth, pots[broth], state.slots))
+          .map((broth) => potText(broth, pots[broth], state.slots, between))
           .join('\n'),
       );
       for (const { item, column, node, cost, action, delegate } of cuts) {
@@ -102,6 +104,7 @@ export function createPrepPanel(
       for (const { broth, node, name, cost, action } of boils) {
         const pot = pots[broth];
         node.hidden = !owned.includes(broth);
+        node.classList.toggle('split', owned.length > 1);
         node.disabled = reduce(state, action) === state;
         setText(
           name,

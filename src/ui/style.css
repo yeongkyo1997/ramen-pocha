@@ -602,12 +602,14 @@ body {
 }
 
 .jobs {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
   gap: 8px;
 }
 
 #hud .job {
   display: grid;
+  word-break: keep-all;
   flex: 1;
   gap: 2px;
   padding: 8px 4px;
@@ -617,7 +619,16 @@ body {
   font-size: 12px;
 }
 
+.jobs > .job {
+  grid-column: span 2;
+}
+
+.jobs > .job.split {
+  grid-column: span 3;
+}
+
 .cut {
+  grid-column: span 2;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -779,6 +790,16 @@ body {
   flex: 1;
 }
 
+.menu-toggles {
+  flex-wrap: wrap;
+}
+
+#hud .menu-toggles button {
+  flex: 1 0 30%;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+
 #hud .sheet .supplier-note {
   font-size: 13px;
   word-break: keep-all;
@@ -859,6 +880,31 @@ body {
   .jobs {
     flex-direction: column;
     gap: 6px;
+  }
+
+  .jobs {
+    display: flex;
+  }
+
+  .panel.wide {
+    width: 232px;
+  }
+
+  .panel.wide .jobs {
+    display: grid;
+    gap: 6px;
+  }
+
+  .panel.wide .cut {
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  #hud .panel.wide .job {
+    padding: 4px 2px;
+    font-size: 14px;
+    line-height: 17px;
   }
 
   .rows {
