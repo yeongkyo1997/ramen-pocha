@@ -7,8 +7,8 @@ import { applyPose, fitPose, mixPose, type View, views } from './camera';
 import {
   type Box,
   createBoiling,
+  createBurners,
   createCookware,
-  createPorkPot,
   HIT_BOXES,
 } from './cookware';
 import { createGuests } from './guests';
@@ -124,10 +124,10 @@ export function createStage(
   ground.rotation.x = -Math.PI / 2;
   const guests = createGuests();
   const cookware = createCookware(pocha.root);
-  const porkPot = createPorkPot(pocha.root);
+  const burners = createBurners(pocha.root);
   const boiling = BROTHS.map((broth) => ({ broth, ...createBoiling(broth) }));
   scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
-  scene.add(porkPot.root, ...boiling.map(({ root }) => root));
+  scene.add(burners.root, ...boiling.map(({ root }) => root));
 
   let shown: Scene | undefined;
   let blend = 0;
@@ -184,7 +184,7 @@ export function createStage(
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
-    porkPot.applyAfterView();
+    burners.applyAfterView();
     cookware.applyAfterView();
     renderer.render(scene, camera);
 
@@ -271,7 +271,7 @@ export function createStage(
       const night = state?.phase === 'service' ? state.night : undefined;
       guests.show(night?.seats);
       cookware.show(night);
-      porkPot.show(
+      burners.show(
         state !== undefined && brothsOf(state.owned).includes('pork'),
       );
       for (const { broth, show } of boiling) show(...boilingOf(state, broth));

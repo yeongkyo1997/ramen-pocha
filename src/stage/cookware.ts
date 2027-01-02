@@ -67,12 +67,12 @@ export const HIT_BOXES = {
   ),
   pots: {
     soy: [
-      [-0.382, 0.93, 0.08],
-      [-0.044, 1.07, 0.38],
+      [-0.355, 0.93, 0.08],
+      [-0.066, 1.07, 0.38],
     ],
     pork: [
-      [-0.73, 0.93, 0.08],
-      [-0.392, 1.07, 0.38],
+      [-0.706, 0.93, 0.08],
+      [-0.421, 1.07, 0.38],
     ],
   } satisfies Record<BrothId, Box>,
 };
@@ -86,7 +86,8 @@ const SOUP_COLOR: Readonly<Record<BrothId, number>> = {
   soy: 0x8a4a1c,
   pork: 0xf2e4c8,
 };
-const PORK_SOUP_RADIUS = 0.118;
+const SOUP_RADIUS = 0.118;
+const KETTLE_BASE = 0.935;
 const BUBBLES = 12;
 const PUFFS = 9;
 const PUFF_RISE_MS = 2_400;
@@ -144,26 +145,65 @@ export function createBoiling(broth: BrothId) {
   };
 }
 
-/** 돼지뼈 솥을 사기 전에는 모델의 오른쪽 화구 그대로이고, 산 뒤에는 그 자리에 솥이 놓인다. */
-export function createPorkPot(pocha: THREE.Object3D) {
-  const node = (name: string) => {
-    const found = pocha.getObjectByName(name);
-    if (!found) throw new Error(`모델에 ${name} 노드가 없습니다.`);
-    return found;
+function createKettle() {
+  const metal = new THREE.MeshStandardMaterial({
+    color: 0xc9ccd1,
+    roughness: 0.45,
+    metalness: 0.35,
+  });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x3a3a40 });
+  const kettle = new THREE.Group();
+  const part = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    x: number,
+    y: number,
+    tilt = 0,
+  ) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, 0);
+    mesh.rotation.z = tilt;
+    kettle.add(mesh);
   };
-  const before = node('pot_left');
-  const center = (object: THREE.Object3D) =>
-    new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()).x;
-  const source = node('pot_right');
-  const pot = source.clone();
-  pot.position.x += center(before) - center(source);
-  const soup = new THREE.Mesh(
-    new THREE.CircleGeometry(PORK_SOUP_RADIUS, 24).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: SOUP_COLOR.pork }),
+  part(
+    new THREE.SphereGeometry(0.11, 20, 14).scale(1, 0.75, 1),
+    metal,
+    0,
+    0.08,
   );
-  soup.position.set(...SOUP_TOP.pork);
+  part(new THREE.CylinderGeometry(0.045, 0.055, 0.02, 16), dark, 0, 0.17);
+  part(new THREE.SphereGeometry(0.018, 10, 8), dark, 0, 0.19);
+  part(
+    new THREE.CylinderGeometry(0.012, 0.024, 0.12, 10),
+    metal,
+    -0.13,
+    0.11,
+    0.9,
+  );
+  part(new THREE.TorusGeometry(0.085, 0.011, 6, 20, Math.PI), dark, 0, 0.14);
+  return kettle;
+}
+
+/**
+ * 두 화구의 육수. 돼지뼈 솥을 사기 전에는 오른쪽 화구의 솥 대신 주전자가 놓인다.
+ */
+export function createBurners(pocha: THREE.Object3D) {
+  const porkPot = pocha.getObjectByName('pot_left');
+  if (!porkPot) throw new Error('모델에 pot_left 노드가 없습니다.');
+  const disc = new THREE.CircleGeometry(SOUP_RADIUS, 24).rotateX(-Math.PI / 2);
+  const surface = (broth: BrothId) => {
+    const mesh = new THREE.Mesh(
+      disc,
+      new THREE.MeshStandardMaterial({ color: SOUP_COLOR[broth] }),
+    );
+    mesh.position.set(...SOUP_TOP[broth]);
+    return mesh;
+  };
+  const porkSoup = surface('pork');
+  const kettle = createKettle();
+  kettle.position.set(SOUP_TOP.pork[0], KETTLE_BASE, SOUP_TOP.pork[2]);
   const root = new THREE.Group();
-  root.add(pot, soup);
+  root.add(surface('soy'), porkSoup, kettle);
   let owned = false;
 
   return {
@@ -172,8 +212,9 @@ export function createPorkPot(pocha: THREE.Object3D) {
       owned = next;
     },
     applyAfterView() {
-      root.visible = owned;
-      before.visible &&= !owned;
+      porkSoup.visible = owned;
+      kettle.visible = !owned;
+      porkPot.visible &&= owned;
     },
   };
 }
