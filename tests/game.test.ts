@@ -30,6 +30,42 @@ const buy = (order: Partial<typeof NO_ORDER>): Action => ({
 const NEGI: Action = { kind: 'prep', ingredient: 'negi' };
 const EGG: Action = { kind: 'prep', ingredient: 'egg' };
 const BOIL: Action = { kind: 'boilBroth' };
+const startCut = (ingredient: Topping): Action => ({
+  kind: 'startCut',
+  ingredient,
+});
+const delegateCut = (ingredient: Topping): Action => ({
+  kind: 'delegateCut',
+  ingredient,
+});
+const slice = (x: number): Action => ({
+  kind: 'slice',
+  from: { x, y: 150 },
+  to: { x, y: 250 },
+});
+const negiStrokes = (width = 20) =>
+  Array.from({ length: 14 }, (_, i) => slice(350 - width * (i + 1)));
+const tapEgg: Action = { kind: 'tapEgg', at: { x: 200, y: 200 } };
+const peel = (piece: number, { side = 0, ms = 200 } = {}): Action => {
+  const angle = (piece * Math.PI) / 2 + Math.PI / 4;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const from = { x: 200 + cos * 45, y: 200 + sin * 60 };
+  const to = {
+    x: from.x + cos * 70 - sin * side,
+    y: from.y + sin * 70 + cos * side,
+  };
+  return { kind: 'peelEgg', from, to, ms };
+};
+const eggStrokes = (torn = 0) =>
+  [0, 1, 2].flatMap((egg) => [
+    tapEgg,
+    tapEgg,
+    tapEgg,
+    ...[0, 1, 2, 3].map((piece) =>
+      peel(piece, { side: egg * 4 + piece < torn ? 45 : 0 }),
+    ),
+  ]);
+
 const READY = [buy({ noodle: 2, negi: 1, egg: 1, bone: 1 }), NEGI, EGG, BOIL];
 const prepared = (seed = SEED) => run(newCampaign(seed), ...READY);
 const open = (seed = SEED) => run(prepared(seed), { kind: 'openShop' });
@@ -898,4 +934,144 @@ test('낸 뒤에 가장 급한 손님이 그냥 가면 남은 손님의 그릇�
   const served = run(state, serve(0));
   expect(night(served).seats[1]).toBeNull();
   expect(night(served).kitchen.selected).toBe(2);
+});
+
+const cutNegi = (state: GameState, width = 20) =>
+  run(state, startCut('negi'), ...negiStrokes(width));
+const raw = (order: Partial<typeof NO_ORDER> = { negi: 2, egg: 1 }) =>
+  run(newCampaign(SEED), buy(order));
+
+test('손질은 1칸과 한 묶음을 쓰고 끝까지 해야 손질한 재료가 된다', () => {
+  const started = prep(run(raw(), startCut('negi')));
+  expect(started).toMatchObject({ slots: 5, stock: { negi: 18, cutNegi: 0 } });
+  for (const action of [
+    startCut('egg'),
+    delegateCut('negi'),
+    buy({ noodle: 1 }),
+    BOIL,
+    tapEgg,
+    { kind: 'openShop' } as const,
+  ])
+    expect(reduce(started, action)).toBe(started);
+  const almost = prep(run(started, ...negiStrokes().slice(0, 13)));
+  expect(almost.stock.cutNegi).toBe(0);
+  const done = prep(run(almost, ...negiStrokes().slice(13)));
+  expect(done).toMatchObject({
+    cutting: null,
+    stock: { negi: 18, cutNegi: 18 },
+    said: { word: 'perfect', score: 100 },
+  });
+});
+
+test('재료가 한 묶음보다 적으면 있는 만큼만 손질한다', () => {
+  const few = { ...raw(), stock: { ...raw().stock, egg: 4 } };
+  expect(prep(run(few, startCut('egg'), ...eggStrokes()))).toMatchObject({
+    slots: 5,
+    stock: { egg: 0, cutEgg: 4 },
+  });
+});
+
+test('선 위에서 아래로 긋지 않거나 남은 파 밖을 그으면 썰리지 않는다', () => {
+  const state = run(raw(), startCut('negi'));
+  for (const action of [
+    { kind: 'slice', from: { x: 300, y: 250 }, to: { x: 300, y: 150 } },
+    { kind: 'slice', from: { x: 300, y: 100 }, to: { x: 300, y: 199 } },
+    slice(360),
+    slice(20),
+  ] as const)
+    expect(reduce(state, action)).toBe(state);
+});
+
+test('한 번 그을 때마다 두께를 알려준다', () => {
+  const state = run(raw(), startCut('negi'));
+  for (const [width, word] of [
+    [20, 'perfect'],
+    [30, 'thick'],
+    [10, 'thin'],
+  ] as const)
+    expect(prep(run(state, slice(350 - width))).said?.word).toBe(word);
+});
+
+test('달걀은 세 번 두드려야 벗겨지고, 옆으로 밀거나 빨리 밀면 흰자가 뜯긴다', () => {
+  const start = run(raw(), startCut('egg'));
+  const twice = run(start, tapEgg, tapEgg);
+  expect(reduce(twice, peel(0))).toBe(twice);
+  const cracked = run(twice, tapEgg);
+  expect(reduce(cracked, tapEgg)).toBe(cracked);
+  for (const [stroke, word] of [
+    [peel(0), 'peeled'],
+    [peel(0, { side: 37, ms: 90 }), 'peeled'],
+    [peel(0, { side: 39 }), 'torn'],
+    [peel(0, { ms: 89 }), 'torn'],
+  ] as const)
+    expect(prep(run(cracked, stroke)).said?.word).toBe(word);
+});
+
+test('못한 손질은 양이 아니라 품질만 1점에 0.3씩 깎는다', () => {
+  const clean = prep(run(raw(), startCut('egg'), ...eggStrokes()));
+  const rough = prep(run(raw(), startCut('egg'), ...eggStrokes(5)));
+  expect(clean.quality.cutEgg).toBe(75);
+  expect(rough.said?.score).toBe(60);
+  expect(rough.quality.cutEgg).toBeCloseTo(63);
+  expect(rough.stock).toEqual(clean.stock);
+});
+
+test('새로 손질한 것은 가진 것과 양에 따라 섞인다', () => {
+  const first = cutNegi(raw({ negi: 2 }));
+  const half = {
+    ...first,
+    stock: { ...first.stock, cutNegi: 6 },
+  };
+  const mixed = prep(cutNegi(half, 12));
+  expect(mixed.said?.score).toBe(58);
+  expect(mixed.stock.cutNegi).toBe(24);
+  expect(mixed.quality.cutNegi).toBeCloseTo((75 * 6 + 62.4 * 18) / 24);
+});
+
+test('손질이 나쁘면 같은 손으로 만든 그릇의 등급이 내려간다', () => {
+  const gradeWith = (torn: number, width: number) => {
+    let state = run(
+      newCampaign(SEED),
+      buy({ noodle: 2, negi: 1, egg: 1, bone: 1 }),
+      startCut('negi'),
+      ...negiStrokes(width),
+      startCut('egg'),
+      ...eggStrokes(torn),
+      BOIL,
+      { kind: 'openShop' },
+    );
+    while (night(state).seats.every((seat) => !seat))
+      state = reduce(state, tick(100));
+    return graded(
+      run(
+        state,
+        ...boil(11_000, 500),
+        ...pour(1_760),
+        NEGI_ON,
+        EGG_ON,
+        serve(0),
+      ),
+    ).grade;
+  };
+  expect(gradeWith(0, 20)).toBe('best');
+  expect(gradeWith(12, 10)).toBe('good');
+});
+
+test('70점부터 맡길 수 있고, 최고 기록의 90% 솜씨로 1칸을 쓴다', () => {
+  const short = prep(cutNegi(raw(), 13.5));
+  expect(short.best.negi).toBe(69);
+  expect(reduce(short, delegateCut('negi'))).toBe(short);
+  const enough = prep(cutNegi(raw(), 13.6));
+  expect(enough.best.negi).toBe(70);
+  const done = prep(run(enough, delegateCut('negi')));
+  expect(done).toMatchObject({
+    slots: 4,
+    cutting: null,
+    stock: { negi: 0, cutNegi: 36 },
+    best: { negi: 70 },
+    said: { score: 63 },
+  });
+  expect(done.quality.cutNegi).toBeCloseTo((66 + 63.9) / 2);
+  expect(reduce(done, delegateCut('negi'))).toBe(done);
+  expect(reduce(done, delegateCut('egg'))).toBe(done);
 });

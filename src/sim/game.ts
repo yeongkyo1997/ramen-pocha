@@ -1,3 +1,13 @@
+import {
+  type Cutting,
+  type CutWord,
+  newCutting,
+  type Point,
+  peelEgg,
+  type Stroke,
+  slice,
+  tapEgg,
+} from './cutting';
 import { type Graded, gradeBowl } from './grade';
 import {
   addTopping,
@@ -22,13 +32,18 @@ import {
   ARRIVAL_WEIGHTS,
   BUNDLES,
   CUT,
+  type CutQuality,
+  DELEGATE_LEAST,
+  DELEGATE_SHARE,
   EATING_MS,
   GAME_HOUR_MS,
   guestsPerNight,
+  INGREDIENT_QUALITY,
   nightMs,
   PATIENCE_MS,
   POT_SERVINGS,
   PREP_SLOTS,
+  QUALITY_LOSS_PER_POINT,
   SOY_RAMEN_PRICE,
   START_MONEY,
   type Stock,
@@ -63,11 +78,24 @@ type Campaign = {
   readonly money: number;
   readonly rng: number;
   readonly stock: Stock;
+  readonly quality: CutQuality;
+  /** 손으로 한 최고 점수. */
+  readonly best: Readonly<Record<Topping, number | null>>;
 };
+
+export type CutSaid = {
+  readonly word: CutWord | null;
+  readonly score: number | null;
+} | null;
 
 export type GameState = Campaign &
   (
-    | { readonly phase: 'prep'; readonly slots: number }
+    | {
+        readonly phase: 'prep';
+        readonly slots: number;
+        readonly cutting: Cutting | null;
+        readonly said: CutSaid;
+      }
     | { readonly phase: 'service'; readonly night: Night }
     | {
         readonly phase: 'closing';
@@ -84,6 +112,16 @@ type Service = Extract<GameState, { phase: 'service' }>;
 export type Action =
   | { readonly kind: 'buy'; readonly order: Order }
   | { readonly kind: 'prep'; readonly ingredient: Topping }
+  | { readonly kind: 'startCut'; readonly ingredient: Topping }
+  | { readonly kind: 'delegateCut'; readonly ingredient: Topping }
+  | { readonly kind: 'slice'; readonly from: Point; readonly to: Point }
+  | { readonly kind: 'tapEgg'; readonly at: Point }
+  | {
+      readonly kind: 'peelEgg';
+      readonly from: Point;
+      readonly to: Point;
+      readonly ms: number;
+    }
   | { readonly kind: 'boilBroth' }
   | { readonly kind: 'openShop' }
   | { readonly kind: 'tick'; readonly ms: number }
@@ -106,21 +144,56 @@ export const newCampaign = (seed: number): GameState => ({
   money: START_MONEY,
   rng: seed >>> 0,
   stock: EMPTY_STOCK,
+  quality: { cutNegi: INGREDIENT_QUALITY, cutEgg: INGREDIENT_QUALITY },
+  best: { negi: null, egg: null },
   phase: 'prep',
   slots: PREP_SLOTS,
+  cutting: null,
+  said: null,
 });
+
+const campaignOf = ({
+  day,
+  money,
+  rng,
+  stock,
+  quality,
+  best,
+}: Campaign): Campaign => ({ day, money, rng, stock, quality, best });
+
+const isIdle = (state: GameState): state is Prep =>
+  state.phase === 'prep' && !state.cutting;
 
 /** 현재 상태에서 할 수 없는 행동이면 같은 state 객체를 그대로 돌려준다. */
 export function reduce(state: GameState, action: Action): GameState {
   switch (action.kind) {
     case 'buy':
-      return state.phase === 'prep' ? buy(state, action.order) : state;
+      return isIdle(state) ? buy(state, action.order) : state;
     case 'prep':
-      return state.phase === 'prep' ? cut(state, action.ingredient) : state;
+      return isIdle(state) ? cut(state, action.ingredient) : state;
+    case 'startCut':
+      return isIdle(state) ? startCut(state, action.ingredient) : state;
+    case 'delegateCut':
+      return isIdle(state) ? delegateCut(state, action.ingredient) : state;
+    case 'slice':
+      return state.phase === 'prep' && state.cutting?.ingredient === 'negi'
+        ? stroke(state, slice(state.cutting, action.from, action.to))
+        : state;
+    case 'tapEgg':
+      return state.phase === 'prep' && state.cutting?.ingredient === 'egg'
+        ? stroke(state, tapEgg(state.cutting, action.at))
+        : state;
+    case 'peelEgg':
+      return state.phase === 'prep' && state.cutting?.ingredient === 'egg'
+        ? stroke(
+            state,
+            peelEgg(state.cutting, action.from, action.to, action.ms),
+          )
+        : state;
     case 'boilBroth':
-      return state.phase === 'prep' ? boilBroth(state) : state;
+      return isIdle(state) ? boilBroth(state) : state;
     case 'openShop':
-      return state.phase === 'prep' ? openShop(state) : state;
+      return isIdle(state) ? openShop(state) : state;
     case 'tick':
       return isRunning(state) && Number.isInteger(action.ms) && action.ms > 0
         ? tick(state, action.ms)
@@ -168,12 +241,12 @@ export function reduce(state: GameState, action: Action): GameState {
     case 'startNextDay':
       return state.phase === 'closing'
         ? {
+            ...campaignOf(state),
             day: state.day + 1,
-            money: state.money,
-            rng: state.rng,
-            stock: state.stock,
             phase: 'prep',
             slots: PREP_SLOTS,
+            cutting: null,
+            said: null,
           }
         : state;
     default: {
@@ -225,6 +298,68 @@ function cut(state: Prep, ingredient: Topping): GameState {
   };
 }
 
+function startCut(state: Prep, ingredient: Topping): GameState {
+  const { slots, stock } = state;
+  const count = Math.min(stock[ingredient], BUNDLES[ingredient].amount);
+  if (slots === 0 || count === 0) return state;
+  return {
+    ...state,
+    slots: slots - 1,
+    stock: { ...stock, [ingredient]: stock[ingredient] - count },
+    cutting: newCutting(ingredient, count),
+    said: null,
+  };
+}
+
+function finishCut(
+  state: Prep,
+  { ingredient, count }: Cutting,
+  score: number,
+): Prep {
+  const { stock, quality } = state;
+  const done = CUT[ingredient];
+  const fresh = INGREDIENT_QUALITY - QUALITY_LOSS_PER_POINT * (100 - score);
+  return {
+    ...state,
+    stock: { ...stock, [done]: stock[done] + count },
+    quality: {
+      ...quality,
+      [done]:
+        (quality[done] * stock[done] + fresh * count) / (stock[done] + count),
+    },
+    cutting: null,
+  };
+}
+
+function stroke(state: Prep, made: Stroke | null): GameState {
+  if (!made) return state;
+  const { cutting, word, score } = made;
+  const said = { word, score };
+  if (score === null) return { ...state, cutting, said };
+  const { ingredient } = cutting;
+  return {
+    ...finishCut(state, cutting, score),
+    best: {
+      ...state.best,
+      [ingredient]: Math.max(state.best[ingredient] ?? 0, score),
+    },
+    said,
+  };
+}
+
+function delegateCut(state: Prep, ingredient: Topping): GameState {
+  const best = state.best[ingredient];
+  if (best === null || best < DELEGATE_LEAST) return state;
+  const started = startCut(state, ingredient);
+  if (started === state || started.phase !== 'prep' || !started.cutting)
+    return state;
+  const score = best * DELEGATE_SHARE;
+  return {
+    ...finishCut(started, started.cutting, score),
+    said: { word: null, score },
+  };
+}
+
 function boilBroth(state: Prep): GameState {
   const { slots, stock } = state;
   if (slots === 0 || stock.bone === 0 || stock.broth >= POT_SERVINGS)
@@ -236,13 +371,11 @@ function boilBroth(state: Prep): GameState {
   };
 }
 
-function openShop({ day, money, rng, stock }: Prep): GameState {
+function openShop(state: Prep): GameState {
+  const { day, rng, stock } = state;
   if (sellable(stock) === 0)
     return {
-      day,
-      money,
-      rng,
-      stock,
+      ...campaignOf(state),
       phase: 'closing',
       earned: 0,
       tips: 0,
@@ -250,10 +383,8 @@ function openShop({ day, money, rng, stock }: Prep): GameState {
     };
   const [arrivals, next] = drawArrivals(day, rng);
   return {
-    day,
-    money,
+    ...campaignOf(state),
     rng: next,
-    stock,
     phase: 'service',
     night: {
       elapsed: 0,
@@ -390,7 +521,7 @@ function serve(state: Service, index: SeatIndex): GameState {
   const eating = {
     kind: 'eating',
     leavesAt: night.elapsed + EATING_MS,
-    ...gradeBowl(bowl),
+    ...gradeBowl(bowl, state.quality),
   } as const;
   const seats = mapSeats(night.seats, (seat, i) =>
     i === index ? eating : seat,
@@ -433,13 +564,10 @@ const isOver = (night: Night) =>
   night.lastCall && night.seats.every((seat) => seat === null);
 
 const close = (
-  { day, money, rng, stock }: Campaign,
+  campaign: Campaign,
   { earned, tips, soldOut }: Night,
 ): GameState => ({
-  day,
-  money,
-  rng,
-  stock,
+  ...campaignOf(campaign),
   phase: 'closing',
   earned,
   tips,
