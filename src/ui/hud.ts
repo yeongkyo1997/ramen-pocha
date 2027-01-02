@@ -77,10 +77,7 @@ const NEWCOMER_MS = 12_000;
 
 function seatText(seat: NonNullable<Seat>) {
   if (seat.kind === 'waiting')
-    return [
-      `${MENU_NAME[seat.guest.menu]} 내기`,
-      requestText(seat.guest.request),
-    ]
+    return [MENU_NAME[seat.guest.menu], requestText(seat.guest.request), '내기']
       .filter(Boolean)
       .join('\n');
   const { grade, reason } = seat;
