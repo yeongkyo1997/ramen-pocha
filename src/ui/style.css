@@ -107,6 +107,16 @@ body {
   pointer-events: auto;
 }
 
+/* 가로 화면에서는 가운데의 포차를 가리지 않게 오른쪽 아래에 둔다. */
+@media (orientation: landscape) {
+  .summary {
+    right: 16px;
+    bottom: 16px;
+    left: auto;
+    transform: none;
+  }
+}
+
 #hud .earned {
   font-size: 26px;
 }
