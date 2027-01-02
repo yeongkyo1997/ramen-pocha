@@ -37,6 +37,7 @@ const lighting: Record<Scene, Light> = {
     sun: 0.25,
     glow: 1,
     lamps: 1,
+    mirror: 1,
     puddles: true,
   },
   prep: {
@@ -46,6 +47,7 @@ const lighting: Record<Scene, Light> = {
     sun: 2.4,
     glow: 0,
     lamps: 0.6,
+    mirror: 0.1,
     puddles: false,
   },
   service: {
@@ -55,6 +57,7 @@ const lighting: Record<Scene, Light> = {
     sun: 0.25,
     glow: 1,
     lamps: 1,
+    mirror: 1,
     puddles: true,
   },
   closing: {
@@ -64,6 +67,7 @@ const lighting: Record<Scene, Light> = {
     sun: 0.15,
     glow: 0.35,
     lamps: 0.4,
+    mirror: 0.4,
     puddles: true,
   },
   ending: {
@@ -73,6 +77,7 @@ const lighting: Record<Scene, Light> = {
     sun: 0.15,
     glow: 0.35,
     lamps: 0.4,
+    mirror: 0.4,
     puddles: true,
   },
 };
@@ -111,7 +116,7 @@ const MAX_STEP_MS = 250;
 const OVERCAST = 0.7;
 // 안개를 안 쓸 때도 scene.fog는 두어야 재질을 다시 컴파일하지 않는다.
 const NO_FOG = 1_000;
-const HAZE_M = { from: 0.8, to: 9 };
+const HAZE_M = { from: 0.8, to: 7 };
 
 export type ScreenPoint = { readonly x: number; readonly y: number };
 
