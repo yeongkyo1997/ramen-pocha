@@ -1,6 +1,38 @@
 export const START_MONEY = 30_000;
 export const SOY_RAMEN_PRICE = 8_000;
 
+export type Ingredient = 'noodle' | 'negi' | 'egg' | 'bone';
+export type Topping = 'negi' | 'egg';
+
+/** 면은 그릇분, 파와 달걀은 개, 뼈는 솥분, 육수는 그릇으로 센다. */
+export type Stock = Readonly<
+  Record<Ingredient | 'cutNegi' | 'cutEgg' | 'broth', number>
+>;
+
+export const PREP_SLOTS = 6;
+export const POT_SERVINGS = 10;
+
+export const BUNDLES: Readonly<
+  Record<Ingredient, { readonly amount: number; readonly price: number }>
+> = {
+  noodle: { amount: 5, price: 4_000 },
+  negi: { amount: 18, price: 4_000 },
+  egg: { amount: 10, price: 5_000 },
+  bone: { amount: 1, price: 5_000 },
+};
+
+export const CUT: Readonly<Record<Topping, 'cutNegi' | 'cutEgg'>> = {
+  negi: 'cutNegi',
+  egg: 'cutEgg',
+};
+
+export const SOY_RAMEN: Partial<Stock> = {
+  noodle: 1,
+  cutNegi: 1,
+  cutEgg: 1,
+  broth: 1,
+};
+
 export const GAME_HOUR_MS = 40_000;
 export const OPENING_HOUR = 18;
 
