@@ -32,6 +32,8 @@ test('게임이 따로 다루는 물건은 이름 있는 노드로 있다', () =
     'lantern_fr',
     'lantern_rl',
     'lantern_rr',
+    'noodles_left',
+    'noodles_right',
     'pot_left',
     'pot_right',
     'roof',

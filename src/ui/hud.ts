@@ -1,6 +1,15 @@
-import type { Action, GameState, Night, Phase, SeatIndex } from '../sim/game';
+import {
+  type Action,
+  type GameState,
+  type Night,
+  type Phase,
+  reduce,
+  type SeatIndex,
+} from '../sim/game';
 import { GAME_HOUR_MS, nightMs, OPENING_HOUR, PREP_SLOTS } from '../sim/rules';
 import { sellable } from '../sim/stock';
+import type { Placement } from '../stage/stage';
+import { createCooking } from './cooking';
 import { button, element, setText, won } from './dom';
 import { createLedger, createNote } from './ledger';
 import { createOpenCheck, createPrepPanel } from './prep';
@@ -68,6 +77,7 @@ export function createHud(
   const warning = element('p', 'notice', root);
   warning.setAttribute('role', 'status');
 
+  const cooking = createCooking(root, dispatch);
   const seats = ([0, 1, 2] as const satisfies readonly SeatIndex[]).map(
     (seat) => button('', () => dispatch({ kind: 'serve', seat }), root, 'seat'),
   );
@@ -115,10 +125,13 @@ export function createHud(
     seats.forEach((node, index) => {
       const seat = night?.seats[index];
       node.hidden = !seat;
-      node.disabled = seat?.kind !== 'waiting';
+      node.disabled =
+        reduce(state, { kind: 'serve', seat: index as SeatIndex }) === state;
       if (seat)
         setText(node, seat.kind === 'waiting' ? '라멘 내기' : '먹는 중');
     });
+
+    cooking.render(state);
 
     summary.hidden = state.phase !== 'closing';
     if (state.phase === 'closing') {
@@ -138,9 +151,10 @@ export function createHud(
       current = state;
       paint();
     },
-    place(points: readonly { readonly x: number; readonly y: number }[]) {
+    place(placement: Placement) {
+      cooking.place(placement);
       seats.forEach((node, index) => {
-        const point = points[index];
+        const point = placement.seats[index];
         if (point) node.style.translate = `${point.x}px ${point.y}px`;
       });
     },

@@ -1,12 +1,7 @@
 import type { Action, GameState } from '../sim/game';
+import { servingsLeft } from '../sim/kitchen';
 import { BUNDLES, guestsPerNight, type Ingredient } from '../sim/rules';
-import {
-  NO_ORDER,
-  type Order,
-  orderCost,
-  sellable,
-  suggestOrder,
-} from '../sim/stock';
+import { NO_ORDER, type Order, orderCost, suggestOrder } from '../sim/stock';
 import { button, element, setText, won } from './dom';
 
 type Row = {
@@ -130,9 +125,14 @@ export function createNote(root: HTMLElement) {
   const bowls = element('p', '', note);
   const left = element('p', '', note);
   return {
-    render({ stock }: GameState, open: boolean) {
+    render(state: GameState, open: boolean) {
       note.hidden = !open;
-      setText(bowls, `라멘 ${sellable(stock)}그릇`);
+      if (state.phase !== 'service') return;
+      const { stock, night } = state;
+      setText(
+        bowls,
+        `라멘 ${servingsLeft({ kitchen: night.kitchen, stock })}그릇`,
+      );
       setText(
         left,
         `면 ${stock.noodle} · 파 ${stock.cutNegi}\n달걀 ${stock.cutEgg} · 육수 ${stock.broth}`,
