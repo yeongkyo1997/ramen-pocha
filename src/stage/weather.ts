@@ -1,6 +1,7 @@
 import { specialOn } from '../sim/calendar';
 import type { GameState, Phase } from '../sim/game';
 import type { SpecialDay } from '../sim/rules';
+import type { Outfit } from './animals';
 
 export type Weather = 'clear' | 'rain' | 'snow' | 'festival';
 
@@ -10,6 +11,17 @@ const WEATHER_OF: Readonly<Record<SpecialDay, Weather>> = {
   festival: 'festival',
   gourmets: 'clear',
   sale: 'clear',
+};
+
+type WeatherLook = {
+  readonly outfit: Outfit;
+};
+
+export const WEATHERS: Readonly<Record<Weather, WeatherLook>> = {
+  clear: { outfit: 'none' },
+  rain: { outfit: 'raincoat' },
+  snow: { outfit: 'scarf' },
+  festival: { outfit: 'none' },
 };
 
 const OUTDOORS: Readonly<Record<Phase, boolean>> = {

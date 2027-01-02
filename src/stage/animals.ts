@@ -35,6 +35,10 @@ const cone = (r: number, h: number, sides: number) => () =>
 const tube = (top: number, bottom: number, h: number) => () =>
   new THREE.CylinderGeometry(top, bottom, h, 12);
 
+const torus = (radius: number, thick: number) => () =>
+  new THREE.TorusGeometry(radius, thick, 6, 14);
+const forward = ([x, y, z]: Vec, by: number): Vec => [x, y, z - by];
+
 const part = (
   bone: BoneName,
   shape: Part['shape'],
@@ -227,6 +231,46 @@ const LOOKS: Readonly<Record<Animal, Look>> = {
   },
 };
 
+export type Outfit = 'none' | 'raincoat' | 'scarf';
+
+const TEAL = 0x4fb3c8;
+const RED = 0xc9302c;
+// 토끼는 노란 옷으로 알아보므로 우비도 노랗다.
+const RAINCOAT: Partial<Record<Animal, number>> = { rabbit: 0xffc814 };
+
+const OUTFITS: Readonly<Record<Outfit, (look: Look, animal: Animal) => Look>> =
+  {
+    none: (look) => look,
+    raincoat: (look, animal) => {
+      const color = RAINCOAT[animal] ?? TEAL;
+      return {
+        ...look,
+        cloth: color,
+        face: [
+          // 여우의 냅킨은 우비 앞으로 내민다.
+          ...look.face.map((piece) =>
+            piece.bone === 'torso'
+              ? { ...piece, at: forward(piece.at, 0.06) }
+              : piece,
+          ),
+          part('torso', tube(0.1, 0.22, 0.4), color, [0, 0.37, 0]),
+        ],
+      };
+    },
+    scarf: (look) => ({
+      ...look,
+      face: [
+        ...look.face,
+        part('torso', torus(0.105, 0.042), RED, [0, 0.565, 0], {
+          turn: [Math.PI / 2, 0, 0],
+        }),
+        part('torso', box(0.065, 0.17, 0.03), RED, [-0.07, 0.48, -0.14], {
+          turn: [0.1, 0, -0.12],
+        }),
+      ],
+    }),
+  };
+
 const partsOf = ({ fur, cloth, hand, head, body, ears, face }: Look) => {
   const [radius, length] = body;
   return [
@@ -314,14 +358,15 @@ export function createAnimals() {
     roughness: 0.85,
     flatShading: true,
   });
-  const geometries = new Map<Animal, THREE.BufferGeometry>();
+  const geometries = new Map<`${Animal}:${Outfit}`, THREE.BufferGeometry>();
 
-  return (animal: Animal) => {
-    const look = LOOKS[animal];
+  return (animal: Animal, outfit: Outfit) => {
+    const look = OUTFITS[outfit](LOOKS[animal], animal);
+    const key = `${animal}:${outfit}` as const;
     const bones = skeletonOf(look);
     bones.torso.updateMatrixWorld(true);
-    const geometry = geometries.get(animal) ?? geometryOf(look, bones);
-    geometries.set(animal, geometry);
+    const geometry = geometries.get(key) ?? geometryOf(look, bones);
+    geometries.set(key, geometry);
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.add(bones.torso);
     mesh.bind(new THREE.Skeleton(BONES.map((name) => bones[name])));
