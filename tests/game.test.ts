@@ -27,8 +27,6 @@ const buy = (order: Partial<typeof NO_ORDER>): Action => ({
   kind: 'buy',
   order: { ...NO_ORDER, ...order },
 });
-const NEGI: Action = { kind: 'prep', ingredient: 'negi' };
-const EGG: Action = { kind: 'prep', ingredient: 'egg' };
 const BOIL: Action = { kind: 'boilBroth' };
 const startCut = (ingredient: Topping): Action => ({
   kind: 'startCut',
@@ -66,7 +64,14 @@ const eggStrokes = (torn = 0) =>
     ),
   ]);
 
-const READY = [buy({ noodle: 2, negi: 1, egg: 1, bone: 1 }), NEGI, EGG, BOIL];
+const NEGI = [startCut('negi'), ...negiStrokes()];
+const EGG = [startCut('egg'), ...eggStrokes()];
+const READY = [
+  buy({ noodle: 2, negi: 1, egg: 1, bone: 1 }),
+  ...NEGI,
+  ...EGG,
+  BOIL,
+];
 const prepared = (seed = SEED) => run(newCampaign(seed), ...READY);
 const open = (seed = SEED) => run(prepared(seed), { kind: 'openShop' });
 
@@ -205,7 +210,7 @@ test('첫날은 6명이 3분 동안, 둘째 날은 8명이 4분 동안 온다', 
       first.state,
       { kind: 'startNextDay' },
       buy({ noodle: 1, egg: 1, bone: 1 }),
-      EGG,
+      ...EGG,
       BOIL,
       { kind: 'openShop' },
     ),
@@ -273,7 +278,7 @@ test('맞지 않는 행동은 같은 상태 객체를 돌려준다', () => {
       [
         { kind: 'openShop' },
         buy({ noodle: 1 }),
-        NEGI,
+        startCut('negi'),
         BOIL,
         { kind: 'serve', seat: 0 },
         { kind: 'resume' },
@@ -288,7 +293,9 @@ test('맞지 않는 행동은 같은 상태 객체를 돌려준다', () => {
       [
         tick(100),
         buy({ noodle: 1 }),
-        EGG,
+        startCut('egg'),
+        delegateCut('egg'),
+        tapEgg,
         BOIL,
         { kind: 'openShop' },
         { kind: 'serve', seat: 0 },
@@ -379,9 +386,9 @@ test('빈 주문, 음수나 소수 묶음, 돈이 모자란 주문은 사지 못
 
 test('손질 한 번과 육수 올리기는 1칸씩이고 한 묶음까지 만든다', () => {
   const bought = run(newCampaign(SEED), buy({ negi: 2, bone: 1 }));
-  const once = prep(run(bought, NEGI));
+  const once = prep(run(bought, ...NEGI));
   expect(once).toMatchObject({ slots: 5, stock: { negi: 18, cutNegi: 18 } });
-  expect(reduce(once, EGG)).toBe(once);
+  expect(reduce(once, startCut('egg'))).toBe(once);
   const boiled = prep(run(once, BOIL));
   expect(boiled).toMatchObject({ slots: 4, stock: { bone: 0, broth: 10 } });
   expect(reduce(boiled, BOIL)).toBe(boiled);
@@ -391,9 +398,10 @@ test('손질 한 번과 육수 올리기는 1칸씩이고 한 묶음까지 만�
 
 test('여섯 칸을 다 쓰면 더 손질하거나 끓일 수 없다', () => {
   let state = run(newCampaign(SEED), buy({ negi: 7 }));
-  for (let slot = 0; slot < 6; slot += 1) state = run(state, NEGI);
+  for (let slot = 0; slot < 6; slot += 1) state = run(state, ...NEGI);
   expect(prep(state)).toMatchObject({ slots: 0, stock: { negi: 18 } });
-  expect(reduce(state, NEGI)).toBe(state);
+  expect(reduce(state, startCut('negi'))).toBe(state);
+  expect(reduce(state, delegateCut('negi'))).toBe(state);
 });
 
 test('팔고 남은 재료와 돈은 다음 날로 이어지고 칸은 다시 여섯이다', () => {
@@ -458,7 +466,7 @@ test('팔 수 있는 라멘이 없으면 가게를 열자마자 마감한다', (
   const raw = run(
     newCampaign(SEED),
     buy({ noodle: 1, negi: 1, egg: 1, bone: 1 }),
-    NEGI,
+    ...NEGI,
     BOIL,
   );
   expect(sellable(raw.stock)).toBe(0);

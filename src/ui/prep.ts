@@ -1,5 +1,11 @@
 import { type Action, type GameState, reduce } from '../sim/game';
-import { BUNDLES, PREP_SLOTS, type Topping } from '../sim/rules';
+import {
+  BUNDLES,
+  DELEGATE_LEAST,
+  DELEGATE_SHARE,
+  PREP_SLOTS,
+  type Topping,
+} from '../sim/rules';
 import { sellable } from '../sim/stock';
 import { button, element, setText } from './dom';
 
@@ -22,22 +28,30 @@ export function createPrepPanel(
   const bowls = element('p', '', head);
   const jobs = element('div', 'jobs', panel);
 
-  function job(name: string, action: Action) {
-    const node = button('', () => dispatch(action), jobs, 'job');
+  function job(name: string, action: Action, parent: HTMLElement) {
+    const node = button('', () => dispatch(action), parent, 'job');
     element('span', '', node, name);
     const cost = element('small', '', node);
     return { node, cost, action };
   }
 
-  const cuts = (['negi', 'egg'] as const).map((item) => ({
-    item,
-    ...job(CUT_LABEL[item], { kind: 'prep', ingredient: item }),
-  }));
-  const broth = job('육수 올리기', { kind: 'boilBroth' });
+  const cuts = (['negi', 'egg'] as const).map((item) => {
+    const column = element('div', 'cut', jobs);
+    return {
+      item,
+      ...job(CUT_LABEL[item], { kind: 'startCut', ingredient: item }, column),
+      delegate: job(
+        '맡기기',
+        { kind: 'delegateCut', ingredient: item },
+        column,
+      ),
+    };
+  });
+  const broth = job('육수 올리기', { kind: 'boilBroth' }, jobs);
 
   return {
     render(state: GameState) {
-      panel.hidden = state.phase !== 'prep';
+      panel.hidden = state.phase !== 'prep' || Boolean(state.cutting);
       if (state.phase !== 'prep') return;
       const { stock } = state;
       pips.forEach((pip, index) => {
@@ -45,7 +59,12 @@ export function createPrepPanel(
       });
       setText(slotText, `남은 칸 ${state.slots}`);
       setText(bowls, `팔 수 있는 라멘 ${sellable(stock)}그릇`);
-      for (const { item, node, cost, action } of cuts) {
+      for (const { item, node, cost, action, delegate } of cuts) {
+        const best = state.best[item];
+        delegate.node.hidden = best === null || best < DELEGATE_LEAST;
+        delegate.node.disabled = reduce(state, delegate.action) === state;
+        if (best !== null)
+          setText(delegate.cost, `${Math.round(best * DELEGATE_SHARE)}점`);
         const count = Math.min(stock[item], BUNDLES[item].amount);
         node.disabled = reduce(state, action) === state;
         setText(cost, count ? `1칸 · ${count}개` : '1칸 · 생 재료 없음');

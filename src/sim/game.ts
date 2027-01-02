@@ -79,7 +79,6 @@ type Campaign = {
   readonly rng: number;
   readonly stock: Stock;
   readonly quality: CutQuality;
-  /** 손으로 한 최고 점수. */
   readonly best: Readonly<Record<Topping, number | null>>;
 };
 
@@ -111,7 +110,6 @@ type Service = Extract<GameState, { phase: 'service' }>;
 
 export type Action =
   | { readonly kind: 'buy'; readonly order: Order }
-  | { readonly kind: 'prep'; readonly ingredient: Topping }
   | { readonly kind: 'startCut'; readonly ingredient: Topping }
   | { readonly kind: 'delegateCut'; readonly ingredient: Topping }
   | { readonly kind: 'slice'; readonly from: Point; readonly to: Point }
@@ -169,8 +167,6 @@ export function reduce(state: GameState, action: Action): GameState {
   switch (action.kind) {
     case 'buy':
       return isIdle(state) ? buy(state, action.order) : state;
-    case 'prep':
-      return isIdle(state) ? cut(state, action.ingredient) : state;
     case 'startCut':
       return isIdle(state) ? startCut(state, action.ingredient) : state;
     case 'delegateCut':
@@ -282,23 +278,7 @@ function buy(state: Prep, order: Order): GameState {
   };
 }
 
-function cut(state: Prep, ingredient: Topping): GameState {
-  const { slots, stock } = state;
-  const count = Math.min(stock[ingredient], BUNDLES[ingredient].amount);
-  if (slots === 0 || count === 0) return state;
-  const done = CUT[ingredient];
-  return {
-    ...state,
-    slots: slots - 1,
-    stock: {
-      ...stock,
-      [ingredient]: stock[ingredient] - count,
-      [done]: stock[done] + count,
-    },
-  };
-}
-
-function startCut(state: Prep, ingredient: Topping): GameState {
+function startCut(state: Prep, ingredient: Topping): Prep {
   const { slots, stock } = state;
   const count = Math.min(stock[ingredient], BUNDLES[ingredient].amount);
   if (slots === 0 || count === 0) return state;
@@ -331,7 +311,7 @@ function finishCut(
   };
 }
 
-function stroke(state: Prep, made: Stroke | null): GameState {
+function stroke(state: Prep, made: Stroke | null): Prep {
   if (!made) return state;
   const { cutting, word, score } = made;
   const said = { word, score };
@@ -351,8 +331,7 @@ function delegateCut(state: Prep, ingredient: Topping): GameState {
   const best = state.best[ingredient];
   if (best === null || best < DELEGATE_LEAST) return state;
   const started = startCut(state, ingredient);
-  if (started === state || started.phase !== 'prep' || !started.cutting)
-    return state;
+  if (!started.cutting) return state;
   const score = best * DELEGATE_SHARE;
   return {
     ...finishCut(started, started.cutting, score),

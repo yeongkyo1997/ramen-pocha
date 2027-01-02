@@ -19,7 +19,9 @@ const lighting: Record<Phase, Light> = {
   closing: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35 },
 };
 
-const phaseView: Record<Phase, View> = {
+type Street = Exclude<View, 'board'>;
+
+const phaseView: Record<Phase, Street> = {
   prep: 'kitchen',
   service: 'kitchen',
   closing: 'front',
@@ -27,8 +29,9 @@ const phaseView: Record<Phase, View> = {
 
 type Leg = { readonly to: number; readonly ms: number };
 
-const BLEND: Record<View, number> = { front: 0, kitchen: 1 };
+const BLEND: Record<Street, number> = { front: 0, kitchen: 1 };
 const MOVE_MS = 800;
+const ZOOM_MS = 300;
 
 const OPENING: readonly Leg[] = [
   { to: BLEND.front, ms: MOVE_MS },
@@ -94,6 +97,8 @@ export function createStage(
   let running = false;
   let clock: number | undefined;
   let carry = 0;
+  let zoom = 0;
+  let zoomTo = 0;
 
   function travel(next: readonly Leg[]) {
     legs = [...next];
@@ -102,6 +107,8 @@ export function createStage(
   }
 
   function advance(ms: number) {
+    const step = ms / ZOOM_MS;
+    zoom = THREE.MathUtils.clamp(zoomTo, zoom - step, zoom + step);
     const leg = legs[0];
     if (!leg) return;
     elapsed += ms;
@@ -113,9 +120,13 @@ export function createStage(
   function draw() {
     const { clientWidth: width, clientHeight: height } = canvas;
     const pose = mixPose(
-      fitPose('front', width, height),
-      fitPose('kitchen', width, height),
-      blend,
+      mixPose(
+        fitPose('front', width, height),
+        fitPose('kitchen', width, height),
+        blend,
+      ),
+      fitPose('board', width, height),
+      THREE.MathUtils.smoothstep(zoom, 0, 1),
     );
     applyPose(camera, pose, width / height);
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
@@ -177,8 +188,9 @@ export function createStage(
     advance(last === undefined ? 0 : Math.min(now - last, 100));
     keepTime(now);
     draw();
-    last = legs.length ? now : undefined;
-    if (legs.length || running) wake();
+    const moving = legs.length > 0 || zoom !== zoomTo;
+    last = moving ? now : undefined;
+    if (moving || running) wake();
   }
 
   function resize() {
@@ -207,6 +219,7 @@ export function createStage(
       else if (shown === 'prep' && state.phase === 'service') travel(OPENING);
       else if (shown !== state.phase) travel([{ to, ms: MOVE_MS }]);
       shown = state.phase;
+      zoomTo = state.phase === 'prep' && state.cutting ? 1 : 0;
       wake();
     },
   };

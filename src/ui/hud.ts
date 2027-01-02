@@ -18,6 +18,7 @@ import {
 import { sellable } from '../sim/stock';
 import type { Placement } from '../stage/stage';
 import { createCooking } from './cooking';
+import { createCuttingBoard } from './cutting';
 import { button, element, setText, tapButton, won } from './dom';
 import { createLedger, createNote } from './ledger';
 import { createOpenCheck, createPrepPanel } from './prep';
@@ -127,6 +128,7 @@ export function createHud(
   send('다음 날로', { kind: 'startNextDay' }, summary);
 
   const prep = createPrepPanel(root, dispatch);
+  const board = createCuttingBoard(root, dispatch);
   const note = createNote(root);
   const ledger = createLedger(root, dispatch, () => toggle(undefined));
   const check = createOpenCheck(
@@ -146,14 +148,16 @@ export function createHud(
     const money = time ? `${won(state.money)} · ${time}` : won(state.money);
     setText(status, `${state.day}일차 · ${PHASE_LABEL[state.phase]}\n${money}`);
 
-    book.hidden = state.phase === 'closing';
+    const cutting = state.phase === 'prep' && Boolean(state.cutting);
+    book.hidden = state.phase === 'closing' || cutting;
     book.setAttribute('aria-expanded', String(shown === 'ledger'));
     prep.render(state);
+    board.render(state);
     note.render(state, Boolean(night) && shown === 'ledger');
     ledger.render(state, state.phase === 'prep' && shown === 'ledger');
     check.render(state, shown === 'check');
 
-    open.hidden = state.phase !== 'prep';
+    open.hidden = state.phase !== 'prep' || cutting;
     stop.hidden = !night || night.lastCall;
     pause.hidden = !night;
 
