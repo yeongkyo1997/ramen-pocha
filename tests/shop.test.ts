@@ -92,9 +92,7 @@ test('담고 빼는 동안에는 돈이 그대로고, 넘어갈 때 한 번만 �
   expect(run(later, PICK)).toBe(later);
 });
 
-test('아직 만들지 않은 것은 담기지 않고, 12일째에는 살 수 없다', () => {
-  const day = closed(1_000_000);
-  expect(run(day, { kind: 'togglePick', item: 'stove' })).toBe(day);
+test('12일째에는 살 수 없다', () => {
   const last = closed(1_000_000, 12);
   expect(run(last, PICK)).toBe(last);
 });

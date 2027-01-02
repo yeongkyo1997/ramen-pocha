@@ -205,3 +205,23 @@ test('받침대에 건 면이 남아 있으면 품절이 아니다', () => {
   expect(hung).toMatchObject({ stock: { noodle: 0 } });
   expect(night(hung).soldOut).toBe(false);
 });
+
+test('난로는 산 다음 날부터 앉은 손님만 10초 더 기다리게 한다', () => {
+  const patienceOf = (item: ShopId) => {
+    const seated = nightWith(item);
+    const guest = night(seated).seats.find((seat) => seat);
+    return guest?.kind === 'waiting'
+      ? [guest.patience, guest.leavesAt - night(seated).elapsed]
+      : [];
+  };
+  const [patience = 0, left = 0] = patienceOf('fridge');
+  expect(patienceOf('stove')).toEqual([patience + 10_000, left + 10_000]);
+  const lineMs = (item: ShopId) => {
+    let state = nightWith(item);
+    while (!night(state).line.length) state = reduce(state, tick(100));
+    const [first] = night(state).line;
+    return (first?.leavesAt ?? 0) - night(state).elapsed;
+  };
+  expect(lineMs('stove')).toBeGreaterThan(29_900);
+  expect(lineMs('stove')).toBeLessThanOrEqual(30_000);
+});
