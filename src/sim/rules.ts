@@ -33,6 +33,22 @@ export const SOY_RAMEN: Partial<Stock> = {
   broth: 1,
 };
 
+export const TOPPINGS: readonly Topping[] = ['negi', 'egg'];
+
+export const TIP_BEST = 1_500;
+
+export const INGREDIENT_QUALITY = 75;
+export const SKILL_SHARE = 0.6;
+export const PART_POINTS = { noodle: 40, broth: 30, topping: 30 } as const;
+export const COOK_SHARE_OF_NOODLE = 0.75;
+export const GRADE_LEAST = { best: 85, good: 65 } as const;
+
+export const COOK_FADE_MS = { under: 5_000, over: 7_000 } as const;
+export const WATER_OVER_FADE_MS = 1_000;
+export const WATER_OVER_LOSS = 0.6;
+export const BROTH_FADE_MS = 640;
+export const WRONG_TOPPING_LOSS = 0.5;
+
 export const GAME_HOUR_MS = 40_000;
 export const OPENING_HOUR = 18;
 

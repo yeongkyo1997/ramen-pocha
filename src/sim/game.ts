@@ -1,6 +1,9 @@
+import { type Graded, gradeBowl } from './grade';
 import {
+  addTopping,
   type BasketIndex,
   bowlReady,
+  canStillFill,
   EMPTY_KITCHEN,
   emptyBowl,
   type Kitchen,
@@ -9,6 +12,7 @@ import {
   releaseBasket,
   releaseOnPause,
   releasePot,
+  removeTopping,
   type Station,
   selectBowl,
   servingsLeft,
@@ -28,16 +32,17 @@ import {
   SOY_RAMEN_PRICE,
   START_MONEY,
   type Stock,
+  TIP_BEST,
   type Topping,
 } from './rules';
 import { EMPTY_STOCK, type Order, orderCost, sellable } from './stock';
 
 export type SeatIndex = 0 | 1 | 2;
 
-export type Seat = {
-  readonly kind: 'waiting' | 'eating';
-  readonly leavesAt: number;
-} | null;
+export type Seat =
+  | { readonly kind: 'waiting'; readonly leavesAt: number }
+  | ({ readonly kind: 'eating'; readonly leavesAt: number } & Graded)
+  | null;
 
 export type Seats = readonly [Seat, Seat, Seat];
 
@@ -48,6 +53,7 @@ export type Night = {
   readonly lastCall: boolean;
   readonly paused: boolean;
   readonly earned: number;
+  readonly tips: number;
   readonly kitchen: Kitchen;
   readonly soldOut: boolean;
 };
@@ -66,6 +72,7 @@ export type GameState = Campaign &
     | {
         readonly phase: 'closing';
         readonly earned: number;
+        readonly tips: number;
         readonly soldOut: boolean;
       }
   );
@@ -86,6 +93,8 @@ export type Action =
   | { readonly kind: 'releasePot' }
   | { readonly kind: 'selectBowl'; readonly seat: SeatIndex }
   | { readonly kind: 'emptyBowl'; readonly seat: SeatIndex }
+  | { readonly kind: 'addTopping'; readonly topping: Topping }
+  | { readonly kind: 'removeTopping' }
   | { readonly kind: 'serve'; readonly seat: SeatIndex }
   | { readonly kind: 'stopSeating' }
   | { readonly kind: 'pause' }
@@ -138,6 +147,12 @@ export function reduce(state: GameState, action: Action): GameState {
       return isRunning(state)
         ? cookAndSettle(state, (at) => emptyBowl(at, action.seat))
         : state;
+    case 'addTopping':
+      return isRunning(state)
+        ? cookAndSettle(state, (at) => addTopping(at, action.topping))
+        : state;
+    case 'removeTopping':
+      return isRunning(state) ? cookAndSettle(state, removeTopping) : state;
     case 'serve':
       return isRunning(state) ? serve(state, action.seat) : state;
     case 'stopSeating':
@@ -230,6 +245,7 @@ function openShop({ day, money, rng, stock }: Prep): GameState {
       stock,
       phase: 'closing',
       earned: 0,
+      tips: 0,
       soldOut: true,
     };
   const [arrivals, next] = drawArrivals(day, rng);
@@ -246,6 +262,7 @@ function openShop({ day, money, rng, stock }: Prep): GameState {
       lastCall: false,
       paused: false,
       earned: 0,
+      tips: 0,
       kitchen: EMPTY_KITCHEN,
       soldOut: false,
     },
@@ -288,24 +305,37 @@ function tick(state: Service, ms: number): GameState {
     if (at > target) break;
 
     let earned = 0;
+    let tips = 0;
     const seats = mapSeats(night.seats, (seat) => {
       if (!seat || seat.leavesAt > at) return seat;
-      if (seat.kind === 'eating') earned += SOY_RAMEN_PRICE;
+      if (seat.kind === 'eating') {
+        earned += SOY_RAMEN_PRICE;
+        if (seat.grade === 'best') tips += TIP_BEST;
+      }
       return null;
     });
-    money += earned;
-    night = { ...night, elapsed: at, seats, earned: night.earned + earned };
+    money += earned + tips;
+    night = {
+      ...night,
+      elapsed: at,
+      seats,
+      earned: night.earned + earned,
+      tips: night.tips + tips,
+    };
 
     if (!night.lastCall && at >= end) night = lastCall(night);
-    if (night.arrivals[0] === at) night = arrive(night);
+    if (night.arrivals[0] === at) night = arrive(night, state.stock);
     if (isOver(night)) return close({ ...state, money }, night);
   }
   return { ...state, money, night: { ...night, elapsed: target } };
 }
 
-function arrive(night: Night): Night {
+function arrive(night: Night, stock: Stock): Night {
   const [at = 0, ...arrivals] = night.arrivals;
-  const free = night.seats.indexOf(null);
+  const station = { kitchen: night.kitchen, stock };
+  const free = night.seats.findIndex(
+    (seat, index) => !seat && canStillFill(station, index as SeatIndex),
+  );
   if (free === -1) return { ...night, arrivals };
   const seats = mapSeats(night.seats, (seat, index) =>
     index === free ? { kind: 'waiting', leavesAt: at + PATIENCE_MS } : seat,
@@ -331,10 +361,14 @@ function cookAndSettle(
   );
 }
 
-const settle = (state: Service, night: Night): GameState =>
-  servingsLeft({ kitchen: night.kitchen, stock: state.stock }) > 0
-    ? { ...state, night }
-    : closeIfEmpty(state, soldOut(night));
+function settle(state: Service, night: Night): GameState {
+  const station = { kitchen: night.kitchen, stock: state.stock };
+  const seats = mapSeats(night.seats, (seat, index) =>
+    seat?.kind === 'waiting' && !canStillFill(station, index) ? null : seat,
+  );
+  const kept = { ...night, seats };
+  return closeIfEmpty(state, servingsLeft(station) > 0 ? kept : soldOut(kept));
+}
 
 function pause(state: Service): GameState {
   const next = cookAndSettle(state, releaseOnPause);
@@ -346,33 +380,22 @@ function pause(state: Service): GameState {
 function serve(state: Service, index: SeatIndex): GameState {
   const { night } = state;
   const { kitchen } = night;
-  if (
-    night.seats[index]?.kind !== 'waiting' ||
-    !bowlReady(kitchen.bowls[index])
-  )
-    return state;
+  const bowl = kitchen.bowls[index];
+  if (night.seats[index]?.kind !== 'waiting' || !bowlReady(bowl)) return state;
+  const eating = {
+    kind: 'eating',
+    leavesAt: night.elapsed + EATING_MS,
+    ...gradeBowl(bowl),
+  } as const;
   const seats = mapSeats(night.seats, (seat, i) =>
-    i === index
-      ? { kind: 'eating', leavesAt: night.elapsed + EATING_MS }
-      : seat,
+    i === index ? eating : seat,
   );
-  const { stock } = state;
-  const emptied = emptyBowl({ kitchen, stock }, index).kitchen;
-  return settle(
-    {
-      ...state,
-      stock: {
-        ...stock,
-        cutNegi: stock.cutNegi - 1,
-        cutEgg: stock.cutEgg - 1,
-      },
-    },
-    {
-      ...night,
-      seats,
-      kitchen: { ...emptied, selected: mostUrgent(seats) },
-    },
-  );
+  const emptied = emptyBowl({ kitchen, stock: state.stock }, index).kitchen;
+  return settle(state, {
+    ...night,
+    seats,
+    kitchen: { ...emptied, selected: mostUrgent(seats) },
+  });
 }
 
 function mostUrgent(seats: Seats): SeatIndex | null {
@@ -399,21 +422,14 @@ const lastCall = (night: Night): Night => ({
   arrivals: [],
 });
 
-const soldOut = (night: Night): Night =>
-  lastCall({
-    ...night,
-    soldOut: true,
-    seats: mapSeats(night.seats, (seat) =>
-      seat?.kind === 'waiting' ? null : seat,
-    ),
-  });
+const soldOut = (night: Night): Night => lastCall({ ...night, soldOut: true });
 
 const isOver = (night: Night) =>
   night.lastCall && night.seats.every((seat) => seat === null);
 
 const close = (
   { day, money, rng, stock }: Campaign,
-  { earned, soldOut }: Night,
+  { earned, tips, soldOut }: Night,
 ): GameState => ({
   day,
   money,
@@ -421,6 +437,7 @@ const close = (
   stock,
   phase: 'closing',
   earned,
+  tips,
   soldOut,
 });
 
