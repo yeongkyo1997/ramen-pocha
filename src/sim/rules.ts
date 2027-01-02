@@ -44,6 +44,8 @@ export const PREP_SLOTS = 6;
 export const BIG_BOARD_BUNDLES = 2;
 export const POT_SERVINGS = 10;
 export const BIG_POT_TIMES = 2;
+export const BASKETS = 2;
+export const MORE_BASKETS = 3;
 export const CREDIT_SERVINGS = 6;
 /** 끓인 칸이 1부터 6일 때 뼈의 품질에 곱한다. */
 export const SIMMER: readonly number[] = [0.7, 0.8, 0.87, 0.93, 0.97, 1];
@@ -136,7 +138,7 @@ export const SHOP: Readonly<
   tonkotsu: { price: 60_000, made: true },
   chashu: { price: 80_000, made: true },
   moodeum: { price: 60_000, made: true },
-  extraBasket: { price: 20_000, made: false },
+  extraBasket: { price: 20_000, made: true },
   bigPot: { price: 30_000, made: true },
   noodleStand: { price: 30_000, made: false },
   bigBoard: { price: 20_000, made: true },

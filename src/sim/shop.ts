@@ -1,5 +1,6 @@
 import { stageGuests } from './reputation';
 import {
+  BASKETS,
   BIG_BOARD_BUNDLES,
   BIG_POT_TIMES,
   BROTHS,
@@ -7,6 +8,7 @@ import {
   MENU_IDS,
   MENUS,
   type MenuId,
+  MORE_BASKETS,
   POT_SERVINGS,
   RESERVE_PER_GUEST,
   SHOP,
@@ -33,6 +35,7 @@ export const brothsOf = (owned: readonly ShopId[]) =>
 export const gearOf = (owned: readonly ShopId[]) => {
   const potBones = owned.includes('bigPot') ? BIG_POT_TIMES : 1;
   return {
+    baskets: owned.includes('extraBasket') ? MORE_BASKETS : BASKETS,
     potBones,
     potServings: POT_SERVINGS * potBones,
     cutBundles: owned.includes('bigBoard') ? BIG_BOARD_BUNDLES : 1,

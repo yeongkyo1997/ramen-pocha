@@ -18,8 +18,8 @@ import {
 } from './rules';
 import type { Gear } from './shop';
 
-export type BasketIndex = 0 | 1;
-export const BASKET_INDEXES: readonly BasketIndex[] = [0, 1];
+export type BasketIndex = 0 | 1 | 2;
+export const BASKET_INDEXES: readonly BasketIndex[] = [0, 1, 2];
 
 export type Noodle = { readonly boiledMs: number; readonly drainMs: number };
 /** 그릇에 든 육수. 품질은 처음 부을 때의 것이다. */
@@ -63,7 +63,7 @@ export type Said = {
 
 export type Kitchen = {
   readonly bowls: readonly [Bowl, Bowl, Bowl];
-  readonly baskets: readonly [Basket, Basket];
+  readonly baskets: readonly [Basket, Basket, Basket];
   readonly hold: Hold;
   readonly selected: SeatIndex | null;
   readonly said: Said;
@@ -89,7 +89,7 @@ const EMPTY_BOWL: Bowl = {
 
 export const EMPTY_KITCHEN: Kitchen = {
   bowls: [EMPTY_BOWL, EMPTY_BOWL, EMPTY_BOWL],
-  baskets: [null, null],
+  baskets: [null, null, null],
   hold: null,
   selected: null,
   said: null,
@@ -187,12 +187,13 @@ const withBowl = (
 ];
 
 const withBasket = (
-  { baskets: [left, right] }: Kitchen,
+  { baskets: [a, b, c] }: Kitchen,
   index: BasketIndex,
   basket: Basket,
 ): Kitchen['baskets'] => [
-  index === 0 ? basket : left,
-  index === 1 ? basket : right,
+  index === 0 ? basket : a,
+  index === 1 ? basket : b,
+  index === 2 ? basket : c,
 ];
 
 export function pressBasket(
@@ -200,7 +201,8 @@ export function pressBasket(
   index: BasketIndex,
   now: number,
 ): Station {
-  const { kitchen, stock } = station;
+  const { kitchen, stock, gear } = station;
+  if (index >= gear.baskets) return station;
   const basket = kitchen.baskets[index];
   if (!basket) {
     if (stock.noodle === 0) return station;

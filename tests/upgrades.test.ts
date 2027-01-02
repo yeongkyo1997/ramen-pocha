@@ -4,8 +4,11 @@ import type { ShopId } from '../src/sim/rules';
 import { suggestOrder } from '../src/sim/stock';
 import {
   BOIL,
+  boil,
+  bowl,
   buy,
   delegateCut,
+  drop,
   empty,
   FULL_POT,
   morning,
@@ -129,4 +132,21 @@ test('큰 도마는 산 다음 날부터 1칸에 두 묶음을 손질하고 맡�
     slots: 4,
     stock: { negi: 0, cutNegi: 72 },
   });
+});
+
+/** `item`을 산 다음 날, 재료를 채우고 첫 손님이 앉은 밤 */
+const nightWith = (item: ShopId) => {
+  const bought = nextDay(closingWithPick(item));
+  let state = run(withPreppedStock(bought), OPEN);
+  while (night(state).seats.every((seat) => !seat))
+    state = reduce(state, tick(100));
+  return state;
+};
+
+test('건지개 하나 더는 산 다음 날부터 세 번째 건지개를 똑같이 쓰게 한다', () => {
+  const without = nightWith('fridge');
+  expect(reduce(without, drop(2))).toBe(without);
+  const used = run(nightWith('extraBasket'), ...boil(11_000, 1_200, 2));
+  expect(bowl(used).noodle).toEqual({ boiledMs: 11_000, drainMs: 1_200 });
+  expect(night(used).kitchen.baskets).toEqual([null, null, null]);
 });
