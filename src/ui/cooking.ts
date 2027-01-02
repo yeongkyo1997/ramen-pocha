@@ -23,7 +23,7 @@ import {
   WATER_GOOD_MS,
 } from '../sim/rules';
 import type { Placement, ScreenRect } from '../stage/stage';
-import { button, element, setText } from './dom';
+import { element, setText, tapButton } from './dom';
 
 const SEATS: readonly SeatIndex[] = [0, 1, 2];
 const BASKET_NAME = ['왼쪽 건지개', '오른쪽 건지개'] as const;
@@ -166,7 +166,7 @@ export function createCooking(
   );
 
   const bowls = SEATS.map((seat) => {
-    const node = button(
+    const node = tapButton(
       '',
       () => dispatch({ kind: 'selectBowl', seat }),
       layer,
@@ -182,7 +182,7 @@ export function createCooking(
   });
 
   let selected: SeatIndex | null = null;
-  const empty = button(
+  const empty = tapButton(
     '비우기',
     () => {
       if (selected !== null) dispatch({ kind: 'emptyBowl', seat: selected });

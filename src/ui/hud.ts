@@ -10,7 +10,7 @@ import { GAME_HOUR_MS, nightMs, OPENING_HOUR, PREP_SLOTS } from '../sim/rules';
 import { sellable } from '../sim/stock';
 import type { Placement } from '../stage/stage';
 import { createCooking } from './cooking';
-import { button, element, setText, won } from './dom';
+import { button, element, setText, tapButton, won } from './dom';
 import { createLedger, createNote } from './ledger';
 import { createOpenCheck, createPrepPanel } from './prep';
 
@@ -79,7 +79,8 @@ export function createHud(
 
   const cooking = createCooking(root, dispatch);
   const seats = ([0, 1, 2] as const satisfies readonly SeatIndex[]).map(
-    (seat) => button('', () => dispatch({ kind: 'serve', seat }), root, 'seat'),
+    (seat) =>
+      tapButton('', () => dispatch({ kind: 'serve', seat }), root, 'seat'),
   );
 
   const summary = element('div', 'summary', root);

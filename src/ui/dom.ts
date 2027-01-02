@@ -23,6 +23,24 @@ export function button(
   return node;
 }
 
+/** 다른 손가락이 무언가를 누르고 있어도 눌린다. 둘째 손가락에는 `click`이 오지 않는다. */
+export function tapButton(
+  label: string,
+  onTap: () => void,
+  parent: HTMLElement,
+  className = '',
+) {
+  const node = element('button', className, parent, label);
+  node.type = 'button';
+  node.addEventListener('pointerdown', (event) => {
+    if (event.button === 0) onTap();
+  });
+  node.onclick = (event) => {
+    if (event.detail === 0) onTap();
+  };
+  return node;
+}
+
 export const setText = (node: HTMLElement, text: string) => {
   if (node.textContent !== text) node.textContent = text;
 };
