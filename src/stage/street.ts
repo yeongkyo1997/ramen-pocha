@@ -32,6 +32,8 @@ type Prop = { readonly kind: Props; readonly x: number };
 type Side = {
   readonly z: number;
   readonly turn: number;
+  /** 카메라가 여기 있으면 이쪽 물건이 포차를 가린다. */
+  readonly inTheWay: (camera: THREE.Vector3) => boolean;
   readonly units: readonly Unit[];
   readonly props: readonly Prop[];
 };
@@ -65,6 +67,8 @@ const SIDES: readonly Side[] = [
   {
     z: -2.3,
     turn: 0,
+    // 세로 주방 시점처럼 전선 높이에서 내려다보면 전선이 조리대를 가로지른다.
+    inTheWay: ({ y, z }) => y > 2.95 && z < -1.3,
     units: [
       { kind: 'shop', width: 2.6, awning: 0x3d6a8a, upstairs: [DARK, AMBER] },
       { kind: 'shutter', width: 2.4, sign: 쌀집, upstairs: [DARK, DARK] },
@@ -93,6 +97,7 @@ const SIDES: readonly Side[] = [
   {
     z: 4.3,
     turn: Math.PI,
+    inTheWay: ({ z }) => z > 3.3,
     units: [
       { kind: 'shutter', width: 2.5, upstairs: [DARK, CREAM] },
       { kind: 'shop', width: 2.6, awning: 0x8a6a2c, upstairs: [AMBER, DARK] },
@@ -529,8 +534,6 @@ function buildSide({ units, props }: Side) {
   return kit;
 }
 
-const NEAREST = 1;
-
 export function createStreet() {
   const root = new THREE.Group();
   const lit = new THREE.MeshStandardMaterial({
@@ -578,9 +581,13 @@ export function createStreet() {
     return {
       group,
       reflection,
-      z: side.z,
-      facing: Math.cos(side.turn),
-      bounds: new THREE.Box3().setFromObject(group),
+      inTheWay: side.inTheWay,
+      // 통째로 감싼 상자는 빈 곳까지 보인다고 해서 조각마다 둔다.
+      bounds: [...kit.lit, ...kit.glow].map((piece) =>
+        new THREE.Box3()
+          .setFromObject(new THREE.Mesh(piece))
+          .applyMatrix4(group.matrixWorld),
+      ),
     };
   });
 
@@ -601,10 +608,10 @@ export function createStreet() {
     applyAfterView(camera: THREE.Camera) {
       view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(view);
-      for (const { group, z, facing, bounds } of sides)
+      for (const { group, inTheWay, bounds } of sides)
         group.visible =
-          (camera.position.z - z) * facing > NEAREST &&
-          frustum.intersectsBox(bounds);
+          !inTheWay(camera.position) &&
+          bounds.some((box) => frustum.intersectsBox(box));
     },
   };
 }
