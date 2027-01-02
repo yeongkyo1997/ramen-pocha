@@ -2,7 +2,8 @@ import type { App } from './app';
 import { type Action, type GameState, newCampaign, reduce } from './sim/game';
 import type { SoundSettings } from './sim/save';
 import { createAudio } from './sound/audio';
-import { cuesBetween, loopOf, type SoundName } from './sound/cues';
+import { cuesBetween, type SoundName } from './sound/cues';
+import { soundscapeOf } from './sound/soundscape';
 import { loadPocha } from './stage/pocha';
 import { createStage } from './stage/stage';
 import { createStore, KEYS, probe } from './store';
@@ -38,7 +39,7 @@ const titleScreen = (): App => {
 
 let sound = store.sound();
 const audio = createAudio(import.meta.env.BASE_URL);
-audio.setEnabled(sound.sfx);
+audio.setEnabled(sound);
 let stampedMorning: GameState['morning'] | undefined;
 
 let app = titleScreen();
@@ -76,7 +77,7 @@ function show(next: App) {
   stage.render(app);
   hud.render(app);
   audio.setRunning(isAudible());
-  audio.loop(app.screen === 'game' ? loopOf(app.state) : null);
+  audio.setSoundscape(soundscapeOf(app));
   if (prev.screen === 'game' && app.screen === 'game')
     for (const cue of cuesBetween(prev.state, app.state)) audio.play(cue);
 }
@@ -99,7 +100,7 @@ function stamp() {
 function toggleSound(key: keyof SoundSettings) {
   sound = { ...sound, [key]: !sound[key] };
   store.saveSound(sound);
-  audio.setEnabled(sound.sfx);
+  audio.setEnabled(sound);
 }
 
 function stepAside() {

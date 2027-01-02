@@ -23,7 +23,6 @@ export const VARIANT_COUNTS = {
   shake: 3,
   'noodle-bowl': 2,
   boil: 2,
-  pour: 1,
   'topping-pa': 3,
   'topping-egg': 2,
   'topping-chashu': 2,
@@ -98,11 +97,6 @@ const TOPPING_SOUND: Readonly<Record<Topping, SoundName>> = {
 
 const bonesCues = (prev: GameState, next: GameState): Cue[] =>
   next.stock.bone < prev.stock.bone ? [{ sound: 'bones' }] : [];
-
-export const loopOf = (state: GameState): SoundName | null =>
-  state.phase === 'service' && state.night.kitchen.hold?.kind === 'pour'
-    ? 'pour'
-    : null;
 
 const sameDay = (prev: GameState, next: GameState) =>
   prev.morning === next.morning;
