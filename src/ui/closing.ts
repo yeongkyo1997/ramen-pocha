@@ -6,18 +6,20 @@ import {
   ramenTotal,
   tipTotal,
 } from '../sim/game';
-import { guestsPerNight, type Outcome, stageOf } from '../sim/reputation';
+import { type Outcome, stageOf } from '../sim/reputation';
 import {
   DEPOSIT,
   DEPOSIT_DAY,
   LAST_DAY,
+  MENU_IDS,
   MENUS,
   type Perishable,
   REPUTATION,
 } from '../sim/rules';
 import { button, coveredBy, element, setText, won } from './dom';
 import type { Session } from './hud';
-import { debtText } from './ledger';
+import { MENU_NAME } from './names';
+import { createShop } from './shop';
 
 type Closing = Extract<GameState, { phase: 'closing' }>;
 
@@ -90,9 +92,12 @@ function createMoneyPage(parent: HTMLElement) {
   element('p', '', first, '오늘 번 돈');
   const total = element('p', 'earned', first);
   const ramen = fold(page, '라멘');
-  const bowls = element('p', 'sub', ramen.detail);
-  const bowlCount = element('span', '', bowls);
-  const bowlSum = element('span', '', bowls);
+  const menuRows = MENU_IDS.map((menu) => {
+    const row = element('p', 'sub', ramen.detail);
+    const count = element('span', '', row);
+    const sum = element('span', '', row);
+    return { menu, row, count, sum };
+  });
   const extra = line(ramen.detail, '토핑 추가', 'sub');
   const tips = fold(page, '팁');
   const best = line(tips.detail, '최고 등급 팁', 'sub');
@@ -105,12 +110,7 @@ function createMoneyPage(parent: HTMLElement) {
   element('span', '', repayRow, '빚 갚기');
   const repay = element('span', '', repayRow);
   const left = line(page, '남은 돈', 'line left');
-  const soldOut = element(
-    'p',
-    'closing-note',
-    page,
-    '간장 라멘이 품절이었어요',
-  );
+  const soldOut = element('p', 'closing-note', page);
   const creditLeft = element('p', 'closing-note', page);
   const short = element('p', 'closing-note', page);
   const deposit = element(
@@ -137,12 +137,16 @@ function createMoneyPage(parent: HTMLElement) {
       payment,
       creditPayment,
       soldOut: ranOut,
+      menus,
     }: Closing) {
       const earned = ramenTotal(sales) + tipTotal(sales);
       setText(total, won(earned));
       setText(ramen.sum, won(ramenTotal(sales)));
-      setText(bowlCount, `간장 라멘 ${sales.bowls.soy}그릇`);
-      setText(bowlSum, won(sales.bowls.soy * MENUS.soy.price));
+      for (const { menu, row, count, sum } of menuRows) {
+        row.hidden = !menus.includes(menu);
+        setText(count, `${MENU_NAME[menu]} ${sales.bowls[menu]}그릇`);
+        setText(sum, won(sales.bowls[menu] * MENUS[menu].price));
+      }
       setText(extra, won(sales.extra));
       setText(tips.sum, won(tipTotal(sales)));
       setText(best, won(sales.bestTips));
@@ -166,6 +170,13 @@ function createMoneyPage(parent: HTMLElement) {
       deposit.hidden = day !== DEPOSIT_DAY;
       setText(left, won(money));
       soldOut.hidden = !ranOut;
+      const [only, ...others] = menus;
+      setText(
+        soldOut,
+        only && !others.length
+          ? `${MENU_NAME[only]}이 품절이었어요`
+          : '모든 메뉴가 품절이었어요',
+      );
     },
   };
 }
@@ -266,14 +277,18 @@ export function createClosing(
   const money = createMoneyPage(body);
   const reputation = createReputationPage(body, saves);
   const tomorrow = element('div', '', body);
-  const coming = element('p', 'earned', tomorrow);
-  const debt = element('p', 'debt', tomorrow);
+  const shop = createShop(tomorrow, dispatch);
   const foot = element('div', 'closing-foot', sheet);
   const turn = (label: string, page: ClosingPage) =>
     button(label, () => dispatch({ kind: 'turnPage', page }), foot);
   const back = turn('이전', 'money');
   const prepare = turn('내일 준비', 'tomorrow');
   const finish = button('마무리', () => dispatch({ kind: 'finish' }), foot);
+  const toNextDay = button(
+    '다음 날로',
+    () => dispatch({ kind: 'startNextDay' }),
+    foot,
+  );
   const pages: Readonly<
     Record<ClosingPage, { page: HTMLElement; buttons: HTMLButtonElement[] }>
   > = {
@@ -284,10 +299,7 @@ export function createClosing(
     },
     tomorrow: {
       page: tomorrow,
-      buttons: [
-        turn('이전', 'reputation'),
-        button('다음 날로', () => dispatch({ kind: 'startNextDay' }), foot),
-      ],
+      buttons: [turn('이전', 'reputation'), toNextDay],
     },
   };
   for (const { buttons } of Object.values(pages))
@@ -306,8 +318,14 @@ export function createClosing(
       sheet.hidden = state.phase !== 'closing';
       if (state.phase !== 'closing') {
         shown = undefined;
+        shop.reset();
         return;
       }
+      if (state.page === 'tomorrow') {
+        shop.render(state);
+        const count = state.picked.length;
+        setText(toNextDay, count ? `${count}개 사고 다음 날로` : '다음 날로');
+      } else shop.reset();
       if (state.page === shown) return;
       if (shown === undefined) money.reset();
       else if (shown === 'money') money.skip();
@@ -320,14 +338,10 @@ export function createClosing(
         prepare.hidden = state.day === LAST_DAY;
         finish.hidden = state.day !== LAST_DAY;
       }
+      sheet.classList.toggle('shopping', state.page === 'tomorrow');
       body.scrollTop = 0;
       money.show(state);
       if (state.page === 'reputation') reputation.show(state);
-      setText(debt, debtText(state));
-      setText(
-        coming,
-        `내일 손님 ${guestsPerNight({ ...state, day: state.day + 1 })}명`,
-      );
     },
     coveredByLedger: () => coveredBy(sheet),
   };
