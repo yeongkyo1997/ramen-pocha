@@ -27,8 +27,8 @@ const timeOfDay = (state: GameState) => {
   return clockText(OPENING_HOUR * 60 + passed);
 };
 
-function notice(day: number, night: Night, soldOut: boolean) {
-  if (soldOut) return '간장 라멘 품절 · 마지막 주문';
+function notice(day: number, night: Night) {
+  if (night.soldOut) return '간장 라멘 품절 · 마지막 주문';
   if (night.lastCall) return '마지막 주문 · 새 손님을 받지 않아요';
   return night.elapsed >= nightMs(day) - GAME_HOUR_MS
     ? '마감 1시간 전이에요'
@@ -109,8 +109,7 @@ export function createHud(
     stop.hidden = !night || night.lastCall;
     pause.hidden = !night;
 
-    const soldOut = sellable(state.stock) === 0;
-    setText(warning, night ? notice(state.day, night, soldOut) : '');
+    setText(warning, night ? notice(state.day, night) : '');
     warning.hidden = !warning.textContent;
 
     seats.forEach((node, index) => {
@@ -125,7 +124,7 @@ export function createHud(
     if (state.phase === 'closing') {
       setText(earned, `오늘 번 돈 ${won(state.earned)}`);
       setText(total, `가진 돈 ${won(state.money)}`);
-      ranOut.hidden = !soldOut;
+      ranOut.hidden = !state.soldOut;
     }
 
     const opening = cover.hidden && Boolean(night?.paused);

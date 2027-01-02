@@ -1,3 +1,18 @@
+import {
+  type BasketIndex,
+  bowlReady,
+  EMPTY_KITCHEN,
+  emptyBowl,
+  type Kitchen,
+  letGo,
+  pressBasket,
+  pressPot,
+  releaseBasket,
+  releasePot,
+  type Station,
+  selectBowl,
+  servingsLeft,
+} from './kitchen';
 import { nextRandom } from './rng';
 import {
   ARRIVAL_WEIGHTS,
@@ -15,7 +30,7 @@ import {
   type Stock,
   type Topping,
 } from './rules';
-import { EMPTY_STOCK, type Order, orderCost, sellable, useBowl } from './stock';
+import { EMPTY_STOCK, type Order, orderCost, sellable } from './stock';
 
 export type SeatIndex = 0 | 1 | 2;
 
@@ -33,6 +48,8 @@ export type Night = {
   readonly lastCall: boolean;
   readonly paused: boolean;
   readonly earned: number;
+  readonly kitchen: Kitchen;
+  readonly soldOut: boolean;
 };
 
 type Campaign = {
@@ -46,7 +63,11 @@ export type GameState = Campaign &
   (
     | { readonly phase: 'prep'; readonly slots: number }
     | { readonly phase: 'service'; readonly night: Night }
-    | { readonly phase: 'closing'; readonly earned: number }
+    | {
+        readonly phase: 'closing';
+        readonly earned: number;
+        readonly soldOut: boolean;
+      }
   );
 
 export type Phase = GameState['phase'];
@@ -59,6 +80,12 @@ export type Action =
   | { readonly kind: 'boilBroth' }
   | { readonly kind: 'openShop' }
   | { readonly kind: 'tick'; readonly ms: number }
+  | { readonly kind: 'pressBasket'; readonly basket: BasketIndex }
+  | { readonly kind: 'releaseBasket'; readonly basket: BasketIndex }
+  | { readonly kind: 'pressPot' }
+  | { readonly kind: 'releasePot' }
+  | { readonly kind: 'selectBowl'; readonly seat: SeatIndex }
+  | { readonly kind: 'emptyBowl'; readonly seat: SeatIndex }
   | { readonly kind: 'serve'; readonly seat: SeatIndex }
   | { readonly kind: 'stopSeating' }
   | { readonly kind: 'pause' }
@@ -89,6 +116,26 @@ export function reduce(state: GameState, action: Action): GameState {
       return isRunning(state) && Number.isInteger(action.ms) && action.ms > 0
         ? tick(state, action.ms)
         : state;
+    case 'pressBasket':
+      return isRunning(state)
+        ? cook(state, (at, now) => pressBasket(at, action.basket, now))
+        : state;
+    case 'releaseBasket':
+      return isRunning(state)
+        ? cook(state, (at, now) => releaseBasket(at, action.basket, now))
+        : state;
+    case 'pressPot':
+      return isRunning(state) ? cook(state, pressPot) : state;
+    case 'releasePot':
+      return isRunning(state) ? cook(state, releasePot) : state;
+    case 'selectBowl':
+      return isRunning(state)
+        ? cook(state, (at) => selectBowl(at, action.seat))
+        : state;
+    case 'emptyBowl':
+      return isRunning(state)
+        ? cook(state, (at) => emptyBowl(at, action.seat))
+        : state;
     case 'serve':
       return isRunning(state) ? serve(state, action.seat) : state;
     case 'stopSeating':
@@ -96,9 +143,7 @@ export function reduce(state: GameState, action: Action): GameState {
         ? closeIfEmpty(state, lastCall(state.night))
         : state;
     case 'pause':
-      return isRunning(state)
-        ? { ...state, night: { ...state.night, paused: true } }
-        : state;
+      return isRunning(state) ? pause(state) : state;
     case 'resume':
       return state.phase === 'service' && state.night.paused
         ? { ...state, night: { ...state.night, paused: false } }
@@ -176,7 +221,15 @@ function boilBroth(state: Prep): GameState {
 
 function openShop({ day, money, rng, stock }: Prep): GameState {
   if (sellable(stock) === 0)
-    return { day, money, rng, stock, phase: 'closing', earned: 0 };
+    return {
+      day,
+      money,
+      rng,
+      stock,
+      phase: 'closing',
+      earned: 0,
+      soldOut: true,
+    };
   const [arrivals, next] = drawArrivals(day, rng);
   return {
     day,
@@ -191,6 +244,8 @@ function openShop({ day, money, rng, stock }: Prep): GameState {
       lastCall: false,
       paused: false,
       earned: 0,
+      kitchen: EMPTY_KITCHEN,
+      soldOut: false,
     },
   };
 }
@@ -253,24 +308,84 @@ function arrive(night: Night): Night {
   const seats = mapSeats(night.seats, (seat, index) =>
     index === free ? { kind: 'waiting', leavesAt: at + PATIENCE_MS } : seat,
   );
-  return { ...night, arrivals, seats };
+  const kitchen =
+    night.kitchen.selected === null
+      ? { ...night.kitchen, selected: free as SeatIndex }
+      : night.kitchen;
+  return { ...night, arrivals, seats, kitchen };
+}
+
+/** 조리 조작을 적용하고, 더 낼 라멘이 없게 되면 품절로 처리한다. */
+function cook(
+  state: Service,
+  change: (station: Station, now: number) => Station,
+): GameState {
+  const { night, stock } = state;
+  const before: Station = { kitchen: night.kitchen, stock };
+  const after = change(before, night.elapsed);
+  if (after === before) return state;
+  return settle(
+    { ...state, stock: after.stock },
+    { ...night, kitchen: after.kitchen },
+  );
+}
+
+const settle = (state: Service, night: Night): GameState =>
+  servingsLeft({ kitchen: night.kitchen, stock: state.stock }) > 0
+    ? { ...state, night }
+    : closeIfEmpty(state, soldOut(night));
+
+function pause(state: Service): GameState {
+  const next = cook(state, letGo);
+  return next.phase === 'service'
+    ? { ...next, night: { ...next.night, paused: true } }
+    : next;
 }
 
 function serve(state: Service, index: SeatIndex): GameState {
   const { night } = state;
-  if (night.seats[index]?.kind !== 'waiting') return state;
+  const { kitchen } = night;
+  if (
+    night.seats[index]?.kind !== 'waiting' ||
+    !bowlReady(kitchen.bowls[index])
+  )
+    return state;
   const seats = mapSeats(night.seats, (seat, i) =>
     i === index
       ? { kind: 'eating', leavesAt: night.elapsed + EATING_MS }
       : seat,
   );
-  const stock = useBowl(state.stock);
-  const served = { ...night, seats };
-  return {
-    ...state,
-    stock,
-    night: sellable(stock) > 0 ? served : soldOut(served),
-  };
+  const { stock } = state;
+  const emptied = emptyBowl({ kitchen, stock }, index).kitchen;
+  return settle(
+    {
+      ...state,
+      stock: {
+        ...stock,
+        cutNegi: stock.cutNegi - 1,
+        cutEgg: stock.cutEgg - 1,
+      },
+    },
+    {
+      ...night,
+      seats,
+      kitchen: { ...emptied, selected: mostUrgent(seats) },
+    },
+  );
+}
+
+/** 가장 먼저 떠날, 기다리는 손님의 자리. */
+function mostUrgent(seats: Seats): SeatIndex | null {
+  let found: SeatIndex | null = null;
+  let least = Number.POSITIVE_INFINITY;
+  mapSeats(seats, (seat, index) => {
+    if (seat?.kind === 'waiting' && seat.leavesAt < least) {
+      found = index;
+      least = seat.leavesAt;
+    }
+    return seat;
+  });
+  return found;
 }
 
 const mapSeats = (
@@ -287,6 +402,7 @@ const lastCall = (night: Night): Night => ({
 const soldOut = (night: Night): Night =>
   lastCall({
     ...night,
+    soldOut: true,
     seats: mapSeats(night.seats, (seat) =>
       seat?.kind === 'waiting' ? null : seat,
     ),
@@ -297,8 +413,16 @@ const isOver = (night: Night) =>
 
 const close = (
   { day, money, rng, stock }: Campaign,
-  { earned }: Night,
-): GameState => ({ day, money, rng, stock, phase: 'closing', earned });
+  { earned, soldOut }: Night,
+): GameState => ({
+  day,
+  money,
+  rng,
+  stock,
+  phase: 'closing',
+  earned,
+  soldOut,
+});
 
 const closeIfEmpty = (state: Service, night: Night): GameState =>
   isOver(night) ? close(state, night) : { ...state, night };
