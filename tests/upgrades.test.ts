@@ -150,3 +150,58 @@ test('건지개 하나 더는 산 다음 날부터 세 번째 건지개를 똑�
   expect(bowl(used).noodle).toEqual({ boiledMs: 11_000, drainMs: 1_200 });
   expect(night(used).kitchen.baskets).toEqual([null, null, null]);
 });
+
+const RACK = { kind: 'pressRack' } as const;
+
+test('면 받침대는 산 다음 날부터 그릇에 면이 있을 때 턴 면을 걸어 둔다', () => {
+  const full = (item: ShopId) => run(nightWith(item), ...boil(11_000, 1_200));
+  const without = run(full('fridge'), drop(), tick(11_000));
+  expect(reduce(without, drop())).toBe(without);
+  const hung = run(full('noodleStand'), ...boil(11_000, 1_200));
+  expect(night(hung).kitchen).toMatchObject({
+    rack: { noodle: { boiledMs: 11_000, drainMs: 1_200 } },
+    said: { part: 'rack' },
+  });
+  expect(night(hung).kitchen.baskets[0]).toBeNull();
+  expect(reduce(hung, RACK)).toBe(hung);
+});
+
+test('받침대가 차 있으면 면은 냄비로 돌아간다', () => {
+  const hung = run(
+    nightWith('noodleStand'),
+    ...boil(11_000, 1_200),
+    ...boil(11_000, 1_200),
+  );
+  const { kitchen, elapsed } = night(hung);
+  const back = run(hung, ...boil(5_000, 1_200));
+  expect(night(back).kitchen).toMatchObject({
+    rack: kitchen.rack,
+    hold: null,
+    baskets: [{ droppedAt: elapsed }, null, null],
+  });
+});
+
+test('받침대의 면은 20초까지 그대로이고 넘긴 만큼 붇는다', () => {
+  const hung = run(
+    nightWith('noodleStand'),
+    ...boil(11_000, 1_200),
+    ...boil(11_000, 1_200),
+  );
+  const taken = (ms: number) =>
+    bowl(run(hung, empty(0), tick(ms), RACK)).noodle;
+  expect(taken(20_000)).toEqual({ boiledMs: 11_000, drainMs: 1_200 });
+  expect(taken(23_000)).toEqual({ boiledMs: 14_000, drainMs: 1_200 });
+  expect(night(run(hung, empty(0), RACK)).kitchen.rack).toBeNull();
+});
+
+test('받침대에 건 면이 남아 있으면 품절이 아니다', () => {
+  const seated = nightWith('noodleStand');
+  const hung = run(
+    { ...seated, stock: { ...seated.stock, noodle: 2 } },
+    ...boil(11_000, 1_200),
+    ...boil(11_000, 1_200),
+    empty(0),
+  );
+  expect(hung).toMatchObject({ stock: { noodle: 0 } });
+  expect(night(hung).soldOut).toBe(false);
+});

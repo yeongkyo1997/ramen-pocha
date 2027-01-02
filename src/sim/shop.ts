@@ -36,6 +36,7 @@ export const gearOf = (owned: readonly ShopId[]) => {
   const potBones = owned.includes('bigPot') ? BIG_POT_TIMES : 1;
   return {
     baskets: owned.includes('extraBasket') ? MORE_BASKETS : BASKETS,
+    noodleStand: owned.includes('noodleStand'),
     potBones,
     potServings: POT_SERVINGS * potBones,
     cutBundles: owned.includes('bigBoard') ? BIG_BOARD_BUNDLES : 1,

@@ -21,6 +21,7 @@ import type {
   Hold,
   Kitchen,
   Noodle,
+  Rack,
   Reboil,
   Said,
 } from './kitchen';
@@ -223,6 +224,9 @@ const bowl: Schema<Bowl> = object({
 const basket: Schema<Basket> = nullable(
   object<NonNullable<Basket>>({ droppedAt: number }),
 );
+const rack: Schema<Rack> = nullable(
+  object<NonNullable<Rack>>({ noodle, hungAt: number }),
+);
 const hold: Schema<Hold> = nullable(
   tagged<NonNullable<Hold>, 'kind'>('kind', {
     drain: object({
@@ -241,7 +245,7 @@ const hold: Schema<Hold> = nullable(
 );
 const said: Schema<Said> = nullable(
   object<NonNullable<Said>>({
-    part: words({ noodle: true, broth: true }),
+    part: words({ noodle: true, broth: true, rack: true }),
     seat: seatIndex,
     at: number,
   }),
@@ -249,6 +253,7 @@ const said: Schema<Said> = nullable(
 const kitchen: Schema<Kitchen> = object({
   bowls: tuple(bowl, bowl, bowl),
   baskets: tuple(basket, basket, basket),
+  rack,
   hold,
   selected: nullable(seatIndex),
   said,
