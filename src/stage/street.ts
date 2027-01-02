@@ -582,12 +582,14 @@ export function createStreet() {
       group,
       reflection,
       inTheWay: side.inTheWay,
-      // 통째로 감싼 상자는 빈 곳까지 보인다고 해서 조각마다 둔다.
-      bounds: [...kit.lit, ...kit.glow].map((piece) =>
-        new THREE.Box3()
-          .setFromObject(new THREE.Mesh(piece))
-          .applyMatrix4(group.matrixWorld),
-      ),
+      corners: [...kit.lit, ...kit.glow].flatMap((piece) => {
+        const position = piece.getAttribute('position');
+        return Array.from({ length: position.count }, (_, i) =>
+          new THREE.Vector3()
+            .fromBufferAttribute(position, i)
+            .applyMatrix4(group.matrixWorld),
+        );
+      }),
     };
   });
 
@@ -608,10 +610,11 @@ export function createStreet() {
     applyAfterView(camera: THREE.Camera) {
       view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(view);
-      for (const { group, inTheWay, bounds } of sides)
+      // 상자로 겹침을 보면 화면 밖의 긴 벽도 보인다고 해서 꼭짓점으로 본다.
+      for (const { group, inTheWay, corners } of sides)
         group.visible =
           !inTheWay(camera.position) &&
-          bounds.some((box) => frustum.intersectsBox(box));
+          corners.some((corner) => frustum.containsPoint(corner));
     },
   };
 }
