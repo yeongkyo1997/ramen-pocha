@@ -30,7 +30,6 @@ export const brothsOf = (owned: readonly ShopId[]) =>
     ownedMenus(owned).some((menu) => MENUS[menu].broth === broth),
   );
 
-/** 산 업그레이드가 바꾸는 숫자. */
 export const gearOf = (owned: readonly ShopId[]) => {
   const potBones = owned.includes('bigPot') ? BIG_POT_TIMES : 1;
   return {

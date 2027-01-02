@@ -59,41 +59,37 @@ const stockText = (
 
 type Row = {
   readonly name: string;
-  readonly unit: string;
+  readonly unit: (state: GameState) => string;
   readonly have: (state: GameState) => string;
 };
-
-/** 큰 솥에서는 뼈 한 묶음이 한 솥분이 안 된다. */
-const unitOf = (item: Ingredient, { owned }: GameState) =>
-  item === 'bone' && gearOf(owned).potBones > 1 ? '묶음' : ROWS[item].unit;
 
 const ROWS: Readonly<Record<Ingredient, Row>> = {
   noodle: {
     name: '면',
-    unit: '그릇분',
+    unit: () => '그릇분',
     have: (state) => `${state.stock.noodle}그릇분${stockText(state, 'noodle')}`,
   },
   negi: {
     name: '파',
-    unit: '개',
+    unit: () => '개',
     have: (state) =>
       `생 ${state.stock.negi} · 손질 ${state.stock.cutNegi}${stockText(state, 'cutNegi')}`,
   },
   egg: {
     name: '달걀',
-    unit: '개',
+    unit: () => '개',
     have: (state) =>
       `생 ${state.stock.egg} · 손질 ${state.stock.cutEgg}${stockText(state, 'cutEgg')}`,
   },
   chashu: {
     name: '차슈',
-    unit: '개',
+    unit: () => '개',
     have: (state) =>
       `생 ${state.stock.chashu} · 손질 ${state.stock.cutChashu}${stockText(state, 'cutChashu')}`,
   },
   bone: {
     name: '뼈',
-    unit: '솥분',
+    unit: ({ owned }) => (gearOf(owned).potBones > 1 ? '묶음' : '솥분'),
     have: (state) => {
       const { stock, pots, owned } = state;
       const slots = state.phase === 'prep' ? state.slots : 0;
@@ -104,7 +100,7 @@ const ROWS: Readonly<Record<Ingredient, Row>> = {
       });
       const { potBones } = gearOf(owned);
       const needed = potBones > 1 ? ` · 한 솥에 ${potBones}묶음` : '';
-      return `${stock.bone}${unitOf('bone', state)}${needed}${soups.join('')}`;
+      return `${stock.bone}${ROWS.bone.unit(state)}${needed}${soups.join('')}`;
     },
   },
 };
@@ -121,7 +117,7 @@ const creditText = (order: Order, state: GameState) =>
   `외상으로 받는 것: ${INGREDIENTS.filter((item) => order[item])
     .map(
       (item) =>
-        `${ROWS[item].name} ${order[item] * BUNDLES[item].amount}${unitOf(item, state)}`,
+        `${ROWS[item].name} ${order[item] * BUNDLES[item].amount}${ROWS[item].unit(state)}`,
     )
     .join(
       ', ',
@@ -238,7 +234,7 @@ export function createLedger(
     const cost = orderCost(draft, from);
     for (const { item, label, less, count, more } of lines) {
       const { name } = ROWS[item];
-      const unit = unitOf(item, current);
+      const unit = ROWS[item].unit(current);
       const price = bundlePrice(item, from);
       setText(label, `${name} ${BUNDLES[item].amount}${unit} ${won(price)}`);
       setText(count, String(draft[item]));

@@ -15,7 +15,7 @@ import {
 } from './cookware';
 import { createGuests } from './guests';
 import type { Pocha } from './pocha';
-import { createUpgrades } from './upgrades';
+import { createFridgeAndBoard } from './upgrades';
 
 type Light = {
   readonly sky: number;
@@ -128,7 +128,7 @@ export function createStage(
   const guests = createGuests();
   const cookware = createCookware(pocha.root);
   const burners = createBurners(pocha.root);
-  const upgrades = createUpgrades(pocha.root);
+  const upgrades = createFridgeAndBoard(pocha.root);
   const boiling = BROTHS.map((broth) => ({ broth, ...createBoiling(broth) }));
   scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
   scene.add(burners.root, upgrades.root, ...boiling.map(({ root }) => root));

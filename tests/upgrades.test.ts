@@ -33,7 +33,7 @@ test('냉장고는 산 다음 날 밤부터 면과 손질한 토핑을 절반만
     menus: ['tonkotsu'],
     owned: ['tonkotsu'],
   };
-  const bought = picked('fridge', stocked);
+  const bought = closingWithPick('fridge', stocked);
   expect(bought).toMatchObject({
     quality: { noodle: 70 },
     stock: { cutNegi: 0 },
@@ -51,7 +51,7 @@ test('냉장고는 산 다음 날 밤부터 면과 손질한 토핑을 절반만
   });
 });
 
-const bigPotDay = () => nextDay(picked('bigPot'));
+const bigPotDay = () => nextDay(closingWithPick('bigPot'));
 
 test('큰 솥은 산 다음 날부터 뼈 두 묶음으로 20그릇을 끓인다', () => {
   const today = run(morning(2, 200_000), buy({ bone: 1 }), BOIL);
@@ -70,7 +70,7 @@ test('사기 전에 남은 육수는 큰 솥을 사도 그릇 수가 그대로�
     ...morning(2, 200_000),
     pots: { soy: { ...FULL_POT, servings: 4 }, pork: null },
   };
-  expect(nextDay(picked('bigPot', left))).toMatchObject({
+  expect(nextDay(closingWithPick('bigPot', left))).toMatchObject({
     pots: { soy: { servings: 4 } },
   });
 });
@@ -110,9 +110,10 @@ test('큰 솥의 자동 주문과 외상은 뼈를 한 솥분씩 채운다', () 
   expect(prep(broke).stock.bone).toBe(2);
 });
 
-/** 둘째 날 마감에서 이 업그레이드를 담은 상태. */
-const picked = (item: ShopId, start: GameState = morning(2, 200_000)) =>
-  run(start, OPEN, pick(item));
+const closingWithPick = (
+  item: ShopId,
+  start: GameState = morning(2, 200_000),
+) => run(start, OPEN, pick(item));
 
 test('큰 도마는 산 다음 날부터 1칸에 두 묶음을 손질하고 맡기기도 같다', () => {
   const cutToday = (state: GameState) =>
@@ -121,7 +122,7 @@ test('큰 도마는 산 다음 날부터 1칸에 두 묶음을 손질하고 맡�
     slots: 5,
     stock: { negi: 18, cutNegi: 18 },
   });
-  const next = cutToday(nextDay(picked('bigBoard')));
+  const next = cutToday(nextDay(closingWithPick('bigBoard')));
   expect(next).toMatchObject({ slots: 5, stock: { negi: 0, cutNegi: 36 } });
   const again = run(next, buy({ negi: 2 }), delegateCut('negi'));
   expect(prep(again)).toMatchObject({

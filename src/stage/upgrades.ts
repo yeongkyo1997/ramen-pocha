@@ -26,8 +26,7 @@ function createFridge() {
   return fridge;
 }
 
-/** 산 업그레이드 가운데 모델의 물건을 치우고 놓는 것. */
-export function createUpgrades(pocha: THREE.Object3D) {
+export function createFridgeAndBoard(pocha: THREE.Object3D) {
   const part = (name: string) => {
     const node = pocha.getObjectByName(name);
     if (!node) throw new Error(`모델에 ${name} 노드가 없습니다.`);
