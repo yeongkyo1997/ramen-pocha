@@ -2,7 +2,7 @@ import type { App } from './app';
 import { type Action, type GameState, newCampaign, reduce } from './sim/game';
 import type { SoundSettings } from './sim/save';
 import { createAudio } from './sound/audio';
-import { cuesBetween, type SoundName } from './sound/cues';
+import { cuesBetween, endingCues, type SoundName } from './sound/cues';
 import { soundscapeOf } from './sound/soundscape';
 import { loadPocha } from './stage/pocha';
 import { createStage } from './stage/stage';
@@ -69,6 +69,9 @@ const stage = createStage(canvas, pocha, {
   onTime: (ms) => dispatch({ kind: 'tick', ms }),
   onDraw: hud.place,
   coveredByPanel: hud.coveredByPanel,
+  onEndingChange(prev, next) {
+    for (const cue of endingCues(prev, next)) audio.play(cue);
+  },
 });
 
 function show(next: App) {
