@@ -17,7 +17,7 @@ import { createGuests } from './guests';
 import type { Pocha } from './pocha';
 import { createStreet, type StreetLook } from './street';
 import { createUpgrades } from './upgrades';
-import { WEATHERS, weatherOf } from './weather';
+import { createSky, WEATHERS, weatherOf } from './weather';
 
 type Light = StreetLook & {
   readonly time: 'day' | 'night';
@@ -173,6 +173,7 @@ export function createStage(
   const sun = new THREE.DirectionalLight(0xffd0a0);
   sun.position.set(-3, 5, 4);
   const street = createStreet();
+  const sky = createSky();
   const guests = createGuests();
   const upgrades = createUpgrades(pocha.root);
   const cookware = createCookware(pocha.root, upgrades.third);
@@ -181,6 +182,7 @@ export function createStage(
   scene.add(ambient, sun, pocha.root, guests.root, cookware.root);
   scene.add(
     street.root,
+    sky.root,
     burners.root,
     upgrades.root,
     ...boiling.map(({ root }) => root),
@@ -195,6 +197,9 @@ export function createStage(
   let frame = 0;
   let last: number | undefined;
   let running = false;
+  let falling = false;
+  // 비와 눈의 시계. 밤을 멈추면 함께 멈춘다.
+  let weatherMs = 0;
   let clock: number | undefined;
   let carry = 0;
   let zoom = 0;
@@ -244,7 +249,9 @@ export function createStage(
     fog.far = hazy ? pose.distance + HAZE_M.to : NO_FOG + 1;
     camera.setViewOffset(openWidth, openHeight, 0, 0, width, height);
     street.applyAfterView(camera);
-    const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
+    const side: Street = blend > 0.5 ? 'kitchen' : 'front';
+    sky.applyAfterView(side, weatherMs);
+    const { hidden } = views[side];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
     guests.restageFor(width > height);
@@ -309,12 +316,14 @@ export function createStage(
 
   function tick(now: number) {
     frame = 0;
-    advance(last === undefined ? 0 : Math.min(now - last, 100));
+    const step = last === undefined ? 0 : Math.min(now - last, 100);
+    advance(step);
+    if (falling) weatherMs += step;
     keepTime(now);
     draw();
     const moving = legs.length > 0 || zoom !== zoomTo || room !== roomTo;
-    last = moving ? now : undefined;
-    if (moving || running) wake();
+    last = moving || falling ? now : undefined;
+    if (moving || running || falling) wake();
   }
 
   function resize() {
@@ -354,6 +363,9 @@ export function createStage(
         show(...boilingOf(state, broth), rise, weather.steam);
       running = state !== undefined && isRunning(state);
       if (!running) clock = undefined;
+      sky.show(weather);
+      falling =
+        weather.falls !== null && !(state?.phase === 'service' && !running);
 
       const to = BLEND[sceneView[scene]];
       roomTo = FIT_BESIDE_PANEL[scene] ? 1 : 0;

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { Calendar } from '../src/sim/calendar';
 import type { GameState } from '../src/sim/game';
 import type { SpecialDay } from '../src/sim/rules';
-import { weatherOf } from '../src/stage/weather';
+import { underRoof, weatherOf } from '../src/stage/weather';
 import { morning, ORDINARY, run, withPreppedStock } from './helpers';
 
 const dayOf = (special: SpecialDay): GameState => {
@@ -40,4 +40,20 @@ test('평범한 날, 시작 화면, 엔딩은 맑다', () => {
   expect(weatherOf({ ...dayOf('rain'), phase: 'ending' } as GameState)).toBe(
     'clear',
   );
+});
+
+test('비와 눈은 포차 안쪽에 닿지 않고 골목에는 내린다', () => {
+  const inside = [
+    [0, 0],
+    [1, -0.8],
+    [-1, 0.9],
+  ] as const;
+  const outside = [
+    [1.2, 0],
+    [-1.2, 0.5],
+    [0, -1],
+    [0, 1],
+  ] as const;
+  expect(inside.filter(([x, z]) => !underRoof(x, z))).toEqual([]);
+  expect(outside.filter(([x, z]) => underRoof(x, z))).toEqual([]);
 });

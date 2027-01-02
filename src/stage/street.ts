@@ -316,7 +316,7 @@ function createPuddles(spread: number, dry: string, wet: number) {
   return new THREE.CanvasTexture(canvas);
 }
 
-function createMist() {
+export function createMist() {
   const { canvas, context } = canvas2d(64, 64);
   const fade = context.createRadialGradient(32, 32, 0, 32, 32, 32);
   fade.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
@@ -326,7 +326,7 @@ function createMist() {
   return new THREE.CanvasTexture(canvas);
 }
 
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let state = seed;
   return () => {
     state = (state * 48271) % 2147483647;
