@@ -1,0 +1,451 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export type StreetLook = { readonly lamps: number };
+
+type Sign = {
+  readonly text: string;
+  readonly bg: string;
+  readonly fg: string;
+  readonly vertical?: boolean;
+};
+
+type Windows = readonly [left: number | null, right: number | null];
+
+type Units = {
+  shutter: { sign?: Sign; upstairs: Windows };
+  shop: { sign?: Sign; upstairs: Windows; awning: number };
+  door: { sign?: Sign; upstairs: Windows };
+  alley: object;
+};
+
+type Unit<K extends keyof Units = keyof Units> = {
+  [P in K]: { readonly kind: P; readonly width: number } & Units[P];
+}[K];
+
+type Props = 'pole' | 'vending' | 'boxes' | 'plant';
+type Prop = { readonly kind: Props; readonly x: number };
+
+type Side = {
+  readonly z: number;
+  readonly turn: number;
+  readonly units: readonly Unit[];
+  readonly props: readonly Prop[];
+};
+
+const DARK = null;
+const AMBER = 0xffb45c;
+const CREAM = 0xffd08a;
+const ORANGE = 0xff8a3c;
+const PALE = 0xffe2a8;
+
+const 이발: Sign = {
+  text: '이발',
+  bg: '#fff3df',
+  fg: '#b3261e',
+  vertical: true,
+};
+const 철물: Sign = { text: '철물', bg: '#e0a020', fg: '#2b1810' };
+const 쌀집: Sign = { text: '쌀집', bg: '#3d6a4a', fg: '#fff3df' };
+const 분식: Sign = { text: '분식', bg: '#c8402c', fg: '#fff3df' };
+const 세탁: Sign = {
+  text: '세탁',
+  bg: '#2f6a5a',
+  fg: '#fff3df',
+  vertical: true,
+};
+const SIGNS = [이발, 철물, 쌀집, 분식, 세탁];
+
+const LEFT_END = -9;
+
+const SIDES: readonly Side[] = [
+  {
+    z: -2.3,
+    turn: 0,
+    units: [
+      { kind: 'shop', width: 2.6, awning: 0x3d6a8a, upstairs: [DARK, AMBER] },
+      { kind: 'shutter', width: 2.4, sign: 쌀집, upstairs: [DARK, DARK] },
+      { kind: 'alley', width: 1 },
+      { kind: 'door', width: 2.5, sign: 이발, upstairs: [CREAM, DARK] },
+      { kind: 'shutter', width: 2.4, upstairs: [AMBER, PALE] },
+      {
+        kind: 'shop',
+        width: 2.6,
+        awning: 0x4a7a4a,
+        sign: 철물,
+        upstairs: [DARK, ORANGE],
+      },
+      { kind: 'alley', width: 1.4 },
+      { kind: 'door', width: 2.3, upstairs: [PALE, DARK] },
+      { kind: 'shutter', width: 2.4, upstairs: [DARK, AMBER] },
+    ],
+    props: [
+      { kind: 'pole', x: -2.35 },
+      { kind: 'boxes', x: -1.4 },
+      { kind: 'plant', x: 1.95 },
+      { kind: 'vending', x: 2.65 },
+      { kind: 'boxes', x: 4.9 },
+    ],
+  },
+  {
+    z: 4.3,
+    turn: Math.PI,
+    units: [
+      { kind: 'shutter', width: 2.5, upstairs: [DARK, CREAM] },
+      { kind: 'shop', width: 2.6, awning: 0x8a6a2c, upstairs: [AMBER, DARK] },
+      { kind: 'door', width: 2.3, upstairs: [DARK, DARK] },
+      { kind: 'alley', width: 1.4 },
+      {
+        kind: 'shop',
+        width: 2.6,
+        awning: 0xb84a34,
+        sign: 분식,
+        upstairs: [PALE, DARK],
+      },
+      { kind: 'door', width: 2.3, sign: 세탁, upstairs: [DARK, ORANGE] },
+      { kind: 'shutter', width: 2.5, upstairs: [DARK, DARK] },
+      { kind: 'shop', width: 2.5, awning: 0x3d7a6a, upstairs: [CREAM, AMBER] },
+    ],
+    props: [
+      { kind: 'vending', x: -1 },
+      { kind: 'boxes', x: 0.4 },
+      { kind: 'pole', x: 1.9 },
+      { kind: 'plant', x: 2.5 },
+      { kind: 'boxes', x: -2.9 },
+    ],
+  },
+];
+
+const ATLAS = { width: 1024, height: 512, columns: 5, cell: [200, 150] };
+const PX_PER_M = 150;
+
+type Rect = readonly [x: number, y: number, width: number, height: number];
+
+const signSize = ({ vertical }: Sign): readonly [number, number] =>
+  vertical ? [0.4, 0.95] : [1.2, 0.42];
+
+// 칸 0은 간판이 아닌 빛이 쓰는 흰 칸이다.
+function signRect(sign: Sign): Rect {
+  const index = SIGNS.indexOf(sign) + 1;
+  const [cellWidth = 0, cellHeight = 0] = ATLAS.cell;
+  const [width, height] = signSize(sign);
+  return [
+    (index % ATLAS.columns) * cellWidth,
+    Math.floor(index / ATLAS.columns) * cellHeight,
+    width * PX_PER_M,
+    height * PX_PER_M,
+  ];
+}
+
+function canvas2d(width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('골목을 그릴 2D 캔버스를 만들지 못했습니다.');
+  return { canvas, context };
+}
+
+function createAtlas() {
+  const { canvas, context } = canvas2d(ATLAS.width, ATLAS.height);
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, 8, 8);
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  for (const sign of SIGNS) {
+    const [x, y, width, height] = signRect(sign);
+    context.fillStyle = sign.bg;
+    context.fillRect(x, y, width, height);
+    context.fillStyle = sign.fg;
+    const letters = [...sign.text];
+    const size = sign.vertical
+      ? Math.min(width * 0.72, (height / letters.length) * 0.8)
+      : Math.min(height * 0.72, (width / letters.length) * 0.8);
+    context.font = `900 ${size}px "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+    if (sign.vertical)
+      for (const [i, letter] of letters.entries())
+        context.fillText(
+          letter,
+          x + width / 2,
+          y + (height * (i + 0.5)) / letters.length,
+        );
+    else context.fillText(sign.text, x + width / 2, y + height / 2);
+  }
+  const atlas = new THREE.CanvasTexture(canvas);
+  atlas.colorSpace = THREE.SRGBColorSpace;
+  atlas.anisotropy = 4;
+  return atlas;
+}
+
+function painted(geometry: THREE.BufferGeometry, color: number) {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const count = flat.getAttribute('position').count;
+  const { r, g, b } = new THREE.Color(color);
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) colors.set([r, g, b], i * 3);
+  flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return flat;
+}
+
+type Size = readonly [width: number, height: number, depth: number];
+type Spot = readonly [x: number, y: number, z: number];
+
+const box = ([width, height, depth]: Size, [x, y, z]: Spot) =>
+  new THREE.BoxGeometry(width, height, depth).translate(x, y, z);
+
+function createKit() {
+  const lit: THREE.BufferGeometry[] = [];
+  const glow: THREE.BufferGeometry[] = [];
+
+  const solid = (geometry: THREE.BufferGeometry, color: number) => {
+    geometry.deleteAttribute('uv');
+    lit.push(painted(geometry, color));
+  };
+  const shine = (geometry: THREE.BufferGeometry, color: number) => {
+    const uv = geometry.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, 4 / ATLAS.width, 1 - 4 / ATLAS.height);
+    glow.push(painted(geometry, color));
+  };
+
+  return {
+    lit,
+    glow,
+    solid,
+    shine,
+    box(size: Size, at: Spot, color: number) {
+      solid(box(size, at), color);
+    },
+    lamp(size: Size, at: Spot, color: number) {
+      shine(box(size, at), color);
+    },
+    sign(sign: Sign, [x, y, z]: Spot) {
+      const [width, height] = signSize(sign);
+      const plane = new THREE.PlaneGeometry(width, height).translate(x, y, z);
+      const [px, py, pw, ph] = signRect(sign);
+      const uv = plane.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++)
+        uv.setXY(
+          i,
+          (px + uv.getX(i) * pw) / ATLAS.width,
+          1 - (py + (1 - uv.getY(i)) * ph) / ATLAS.height,
+        );
+      glow.push(painted(plane, 0xffffff));
+    },
+  };
+}
+
+type Kit = ReturnType<typeof createKit>;
+
+const WALLS = [0x4a4350, 0x54473f, 0x3d4a52, 0x5a4a4a, 0x474a3e] as const;
+const TRIM = 0x2c2a30;
+
+function facade(
+  kit: Kit,
+  x: number,
+  { width, upstairs, sign }: Unit<'shutter' | 'shop' | 'door'>,
+  wall: number,
+) {
+  kit.box([width - 0.02, 4.8, 0.5], [x, 2.4, -0.25], wall);
+  kit.box([width, 0.12, 0.16], [x, 2.6, 0.04], TRIM);
+  for (const [i, light] of upstairs.entries()) {
+    const at = x + (i ? 0.28 : -0.28) * width;
+    const pane: Size = [0.6, 0.75, 0.03];
+    if (light === null) kit.box(pane, [at, 3.35, 0.02], 0x1a1f2c);
+    else kit.lamp(pane, [at, 3.35, 0.02], light);
+    kit.box([0.04, 0.75, 0.04], [at, 3.35, 0.03], TRIM);
+    kit.box([0.7, 0.06, 0.12], [at, 2.95, 0.05], TRIM);
+  }
+  if (!sign) return;
+  if (sign.vertical) {
+    const edge = x + width / 2 - 0.35;
+    kit.box([0.44, 0.99, 0.12], [edge, 2.05, 0.18], TRIM);
+    kit.sign(sign, [edge, 2.05, 0.245]);
+  } else {
+    kit.box([1.24, 0.46, 0.1], [x, 2.33, 0.62], TRIM);
+    kit.sign(sign, [x, 2.33, 0.675]);
+  }
+}
+
+const UNITS: {
+  readonly [P in keyof Units]: (
+    kit: Kit,
+    x: number,
+    unit: Unit<P>,
+    wall: number,
+  ) => void;
+} = {
+  shutter(kit, x, unit, wall) {
+    const { width } = unit;
+    facade(kit, x, unit, wall);
+    for (let i = 0; i < 15; i++)
+      kit.box([width - 0.5, 0.11, 0.05], [x, 0.1 + i * 0.13, 0.03], 0x6a6e74);
+    kit.box([width - 0.4, 0.2, 0.18], [x, 2.05, 0.06], 0x3a3c42);
+  },
+  shop(kit, x, unit, wall) {
+    const { width, awning } = unit;
+    facade(kit, x, unit, wall);
+    const pane = width - 0.4;
+    kit.lamp([pane, 1.35, 0.03], [x, 1.15, 0.02], 0xffc878);
+    for (let i = 0; i < 4; i++)
+      kit.box(
+        [0.05, 1.4, 0.07],
+        [x - pane / 2 + (i * pane) / 3, 1.15, 0.04],
+        0x2c2422,
+      );
+    kit.box([width - 0.3, 0.45, 0.12], [x, 0.23, 0.04], 0x3a2c26);
+    const stripe = (width - 0.1) / 7;
+    for (let i = 0; i < 7; i++)
+      kit.solid(
+        new THREE.BoxGeometry(stripe, 0.04, 0.62)
+          .rotateX(0.42)
+          .translate(x + stripe * (i - 3), 1.98, 0.3),
+        i % 2 ? 0xe8dcc8 : awning,
+      );
+  },
+  door(kit, x, unit, wall) {
+    facade(kit, x, unit, wall);
+    kit.box([0.85, 1.9, 0.06], [x - 0.1, 0.95, 0.03], 0x2c3a34);
+    kit.lamp([0.5, 0.5, 0.02], [x - 0.15, 1.45, 0.07], CREAM);
+    kit.box([1.1, 0.14, 0.35], [x - 0.15, 0.07, 0.17], 0x5a5a60);
+    kit.box([0.6, 0.42, 0.3], [x - 0.8, 0.3, 0.16], 0x9a9c9e);
+    kit.box([0.6, 0.42, 0.3], [x - 0.8, 1.7, 0.16], 0x8a8c90);
+  },
+  alley(kit, x, { width }) {
+    kit.box([width, 4.6, 0.1], [x, 2.3, -3], 0x1c1e2a);
+    kit.lamp([0.3, 0.4, 0.05], [x + 0.2, 1.7, -2.9], AMBER);
+    kit.box([0.34, 0.5, 0.3], [x - 0.2, 0.25, -0.6], 0x30465a);
+    kit.box([0.34, 0.34, 0.3], [x - 0.2, 0.67, -0.6], 0xa0522d);
+  },
+};
+
+function buildUnit<P extends keyof Units>(
+  kit: Kit,
+  x: number,
+  unit: Unit<P>,
+  wall: number,
+) {
+  UNITS[unit.kind](kit, x, unit, wall);
+}
+
+const BOTTLES = [0xd0342c, 0x3d8a5a, 0xe0a020, 0x3d6b8f] as const;
+
+function wires(kit: Kit) {
+  const sag = (x: number) => 0.2 * Math.abs(Math.sin((x / 6) * Math.PI));
+  for (const height of [3, 3.15, 3.4])
+    for (let x = LEFT_END; x < -LEFT_END; x += 0.5) {
+      const from = height - sag(x);
+      const to = height - sag(x + 0.5);
+      kit.solid(
+        new THREE.BoxGeometry(Math.hypot(0.5, to - from) + 0.01, 0.018, 0.018)
+          .rotateZ(Math.atan2(to - from, 0.5))
+          .translate(x + 0.25, (from + to) / 2, 0.75),
+        0x0b0c14,
+      );
+    }
+}
+
+const PROPS: Readonly<Record<Props, (kit: Kit, x: number) => void>> = {
+  pole(kit, x) {
+    const post = 0x4a4a4e;
+    kit.box([0.12, 5, 0.12], [x, 2.5, 0.75], post);
+    kit.box([0.9, 0.07, 0.07], [x, 3.4, 0.75], post);
+    kit.box([0.5, 0.05, 0.05], [x + 0.25, 2.95, 0.75], post);
+    kit.lamp([0.24, 0.08, 0.14], [x + 0.5, 2.9, 0.75], 0xfff0c8);
+    wires(kit);
+  },
+  vending(kit, x) {
+    kit.box([0.75, 1.6, 0.5], [x, 0.8, 0.3], 0xb8342c);
+    kit.lamp([0.6, 0.75, 0.02], [x, 1.12, 0.56], 0xe8f4ff);
+    for (let i = 0; i < 12; i++)
+      kit.lamp(
+        [0.07, 0.15, 0.03],
+        [x - 0.22 + (i % 4) * 0.147, 0.92 + Math.floor(i / 4) * 0.21, 0.575],
+        BOTTLES[(i + Math.floor(i / 4)) % 4] ?? BOTTLES[0],
+      );
+    kit.box([0.5, 0.14, 0.03], [x, 0.4, 0.56], 0x2c1c16);
+  },
+  boxes(kit, x) {
+    kit.box([0.45, 0.3, 0.35], [x, 0.15, 0.4], 0xb8863c);
+    kit.box([0.42, 0.28, 0.33], [x + 0.03, 0.44, 0.4], 0x8a6a3c);
+    kit.box([0.3, 0.26, 0.3], [x + 0.45, 0.13, 0.4], 0x8a4a34);
+  },
+  plant(kit, x) {
+    kit.solid(
+      new THREE.CylinderGeometry(0.13, 0.09, 0.24, 7).translate(x, 0.12, 0.35),
+      0x9a5a3a,
+    );
+    kit.solid(
+      new THREE.IcosahedronGeometry(0.19, 0).translate(x, 0.4, 0.35),
+      0x4a7a3a,
+    );
+    kit.solid(
+      new THREE.IcosahedronGeometry(0.12, 0).translate(x + 0.06, 0.58, 0.33),
+      0x5a8a42,
+    );
+  },
+};
+
+function buildSide({ units, props }: Side) {
+  const kit = createKit();
+  let left = LEFT_END;
+  for (const [i, unit] of units.entries()) {
+    const wall = WALLS[i % WALLS.length] ?? WALLS[0];
+    buildUnit(kit, left + unit.width / 2, unit, wall);
+    left += unit.width;
+  }
+  for (const { kind, x } of props) PROPS[kind](kit, x);
+  kit.box([-2 * LEFT_END, 0.1, 0.9], [0, 0, 0.42], 0x55555c);
+  return kit;
+}
+
+const NEAREST = 1;
+
+export function createStreet() {
+  const root = new THREE.Group();
+  const lit = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.95,
+  });
+  const glow = new THREE.MeshBasicMaterial({
+    map: createAtlas(),
+    vertexColors: true,
+  });
+
+  const sides = SIDES.map((side) => {
+    const kit = buildSide(side);
+    const group = new THREE.Group();
+    group.position.z = side.z;
+    group.rotation.y = side.turn;
+    group.add(
+      new THREE.Mesh(mergeGeometries(kit.lit), lit),
+      new THREE.Mesh(mergeGeometries(kit.glow), glow),
+    );
+    root.add(group);
+    group.updateMatrixWorld(true);
+    return {
+      group,
+      z: side.z,
+      facing: Math.cos(side.turn),
+      bounds: new THREE.Box3().setFromObject(group),
+    };
+  });
+
+  const frustum = new THREE.Frustum();
+  const view = new THREE.Matrix4();
+
+  return {
+    root,
+    show({ lamps }: StreetLook) {
+      glow.color.setScalar(lamps);
+    },
+    applyAfterView(camera: THREE.Camera) {
+      view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(view);
+      for (const { group, z, facing, bounds } of sides)
+        group.visible =
+          (camera.position.z - z) * facing > NEAREST &&
+          frustum.intersectsBox(bounds);
+    },
+  };
+}

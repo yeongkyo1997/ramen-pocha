@@ -15,9 +15,10 @@ import {
 } from './cookware';
 import { createGuests } from './guests';
 import type { Pocha } from './pocha';
+import { createStreet, type StreetLook } from './street';
 import { createUpgrades } from './upgrades';
 
-type Light = {
+type Light = StreetLook & {
   readonly sky: number;
   readonly ambient: number;
   readonly sun: number;
@@ -27,11 +28,11 @@ type Light = {
 type Scene = Phase | 'title';
 
 const lighting: Record<Scene, Light> = {
-  title: { sky: 0x12141f, ambient: 0.7, sun: 0.25, glow: 1 },
-  prep: { sky: 0xd98a5b, ambient: 2.2, sun: 2.4, glow: 0 },
-  service: { sky: 0x12141f, ambient: 0.7, sun: 0.25, glow: 1 },
-  closing: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35 },
-  ending: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35 },
+  title: { sky: 0x12141f, ambient: 0.7, sun: 0.25, glow: 1, lamps: 1 },
+  prep: { sky: 0xd98a5b, ambient: 2.2, sun: 2.4, glow: 0, lamps: 0.6 },
+  service: { sky: 0x12141f, ambient: 0.7, sun: 0.25, glow: 1, lamps: 1 },
+  closing: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35, lamps: 0.4 },
+  ending: { sky: 0x0b0c14, ambient: 0.5, sun: 0.15, glow: 0.35, lamps: 0.4 },
 };
 
 type Street = Exclude<View, 'board'>;
@@ -127,13 +128,19 @@ export function createStage(
     new THREE.MeshStandardMaterial({ color: 0x4a4a55, roughness: 1 }),
   );
   ground.rotation.x = -Math.PI / 2;
+  const street = createStreet();
   const guests = createGuests();
   const upgrades = createUpgrades(pocha.root);
   const cookware = createCookware(pocha.root, upgrades.third);
   const burners = createBurners(pocha.root);
   const boiling = BROTHS.map((broth) => ({ broth, ...createBoiling(broth) }));
   scene.add(ambient, sun, ground, pocha.root, guests.root, cookware.root);
-  scene.add(burners.root, upgrades.root, ...boiling.map(({ root }) => root));
+  scene.add(
+    street.root,
+    burners.root,
+    upgrades.root,
+    ...boiling.map(({ root }) => root),
+  );
 
   let shown: Scene | undefined;
   let blend = 0;
@@ -188,6 +195,7 @@ export function createStage(
     );
     applyPose(camera, pose, openWidth / openHeight);
     camera.setViewOffset(openWidth, openHeight, 0, 0, width, height);
+    street.applyAfterView(camera);
     const { hidden } = views[blend > 0.5 ? 'kitchen' : 'front'];
     for (const node of pocha.root.children)
       node.visible = !hidden.includes(node.name);
@@ -279,6 +287,7 @@ export function createStage(
       ambient.intensity = light.ambient;
       sun.intensity = light.sun;
       pocha.setGlow(light.glow);
+      street.show(light);
       const night = state?.phase === 'service' ? state.night : undefined;
       guests.show(state?.day ?? 0, night);
       const gear = gearOf(state?.owned ?? []);
