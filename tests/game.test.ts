@@ -879,3 +879,23 @@ test('새 손님은 라멘을 만들 수 있는 자리에만 앉는다', () => {
     'waiting',
   ]);
 });
+
+test('낸 뒤에 가장 급한 손님이 그냥 가면 남은 손님의 그릇이 골라진다', () => {
+  const start = cookBowl(cookBowl(firstGuest(), 0), 2);
+  const state: GameState = {
+    ...start,
+    stock: { ...start.stock, noodle: 0 },
+    phase: 'service',
+    night: {
+      ...night(start),
+      seats: [
+        { kind: 'waiting', leavesAt: 90_000 },
+        { kind: 'waiting', leavesAt: 60_000 },
+        { kind: 'waiting', leavesAt: 80_000 },
+      ],
+    },
+  };
+  const served = run(state, serve(0));
+  expect(night(served).seats[1]).toBeNull();
+  expect(night(served).kitchen.selected).toBe(2);
+});
