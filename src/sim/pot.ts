@@ -1,0 +1,36 @@
+import { INGREDIENT_QUALITY, POT_SERVINGS, SIMMER, type Stock } from './rules';
+
+/** null이면 빈 솥이다. lit이면 낮에 칸을 쓸 때마다 함께 끓는다. */
+export type Pot = {
+  readonly servings: number;
+  readonly boneQuality: number;
+  readonly simmered: number;
+  readonly lit: boolean;
+} | null;
+
+export const newPot = (lit: boolean): Pot => ({
+  servings: POT_SERVINGS,
+  boneQuality: INGREDIENT_QUALITY,
+  simmered: 1,
+  lit,
+});
+
+export const simmer = (pot: Pot, slots: number): Pot =>
+  pot?.lit
+    ? { ...pot, simmered: Math.min(pot.simmered + slots, SIMMER.length) }
+    : pot;
+
+export const strength = (simmered: number) => SIMMER[simmered - 1] ?? 1;
+
+export const potQuality = (pot: NonNullable<Pot>) =>
+  pot.boneQuality * strength(pot.simmered);
+
+export const ladle = (pot: Pot): Pot =>
+  pot && pot.servings > 1 ? { ...pot, servings: pot.servings - 1 } : null;
+
+/** 솥에 남은 것, 끓는 중인 것, 뼈로 더 끓일 수 있는 것을 모두 센다. */
+export const brothAhead = (
+  { bone }: Stock,
+  pot: Pot,
+  reboil: object | null = null,
+) => (pot?.servings ?? 0) + (bone + (reboil ? 1 : 0)) * POT_SERVINGS;

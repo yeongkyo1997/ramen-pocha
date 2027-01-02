@@ -1,4 +1,5 @@
 import { type Action, type GameState, reduce } from '../sim/game';
+import { type Pot, strength } from '../sim/pot';
 import {
   BUNDLES,
   DELEGATE_LEAST,
@@ -14,6 +15,12 @@ const CUT_LABEL: Readonly<Record<Topping, string>> = {
   egg: '달걀 손질',
 };
 
+function potText(pot: Pot) {
+  if (!pot) return '솥이 비었어요';
+  const boiled = `${pot.simmered}칸 끓임 · 진하기 ${Math.round(strength(pot.simmered) * 100)}%`;
+  return `육수 ${pot.servings}그릇${pot.lit ? '' : ' · 불 꺼짐'}\n${boiled}`;
+}
+
 export function createPrepPanel(
   root: HTMLElement,
   dispatch: (action: Action) => void,
@@ -26,6 +33,7 @@ export function createPrepPanel(
   );
   const slotText = element('span', '', slots);
   const bowls = element('p', '', head);
+  const soup = element('p', 'soup', panel);
   const jobs = element('div', 'jobs', panel);
 
   function job(name: string, action: Action, parent: HTMLElement) {
@@ -53,12 +61,13 @@ export function createPrepPanel(
     render(state: GameState) {
       panel.hidden = state.phase !== 'prep' || Boolean(state.cutting);
       if (state.phase !== 'prep') return;
-      const { stock } = state;
+      const { stock, pot } = state;
       pips.forEach((pip, index) => {
         pip.classList.toggle('used', index >= state.slots);
       });
       setText(slotText, `남은 칸 ${state.slots}`);
-      setText(bowls, `팔 수 있는 라멘 ${sellable(stock)}그릇`);
+      setText(bowls, `팔 수 있는 라멘 ${sellable(stock, pot)}그릇`);
+      setText(soup, potText(pot));
       for (const { item, node, cost, action, delegate } of cuts) {
         const best = state.best[item];
         delegate.node.hidden = best === null || best < DELEGATE_LEAST;
@@ -74,8 +83,8 @@ export function createPrepPanel(
         broth.cost,
         stock.bone === 0
           ? '1칸 · 뼈 없음'
-          : stock.broth > 0 && !broth.node.disabled
-            ? `1칸 · 남은 ${stock.broth}그릇 버림`
+          : pot && !broth.node.disabled
+            ? `1칸 · 남은 ${pot.servings}그릇 버림`
             : '1칸',
       );
     },
@@ -103,7 +112,7 @@ export function createOpenCheck(
       if (state.phase !== 'prep') return;
       setText(
         message,
-        sellable(state.stock) === 0
+        sellable(state.stock, state.pot) === 0
           ? '팔 수 있는 라멘이 없어요.\n지금 열면 바로 마감해요.'
           : `아직 칸이 ${state.slots}개 남았어요.\n가게를 열까요?`,
       );

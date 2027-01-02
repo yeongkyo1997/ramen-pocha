@@ -114,7 +114,7 @@ export function gradeBowl(bowl: ReadyBowl, cutQuality: CutQuality): Graded {
   const causes = [
     cookCause(cookedMs(bowl.noodle)),
     waterCause(bowl.noodle.drainMs),
-    brothCause(bowl.brothMs),
+    { ...brothCause(bowl.brothMs), quality: bowl.brothQuality },
     toppingCause(bowl, cutQuality),
   ];
   const score = withoutFloatError(

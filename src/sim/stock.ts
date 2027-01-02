@@ -1,3 +1,4 @@
+import { brothAhead, type Pot } from './pot';
 import {
   BUNDLES,
   guestsPerNight,
@@ -19,22 +20,26 @@ export const EMPTY_STOCK: Stock = {
   bone: 0,
   cutNegi: 0,
   cutEgg: 0,
-  broth: 0,
 };
 
 export const NO_ORDER: Order = { noodle: 0, negi: 0, egg: 0, bone: 0 };
 
-export const sellable = (stock: Stock) =>
-  Math.min(...RECIPE.map(([item, amount]) => Math.floor(stock[item] / amount)));
+export const sellable = (stock: Stock, pot: Pot) =>
+  Math.min(
+    brothAhead(stock, pot),
+    ...RECIPE.map(([item, amount]) => Math.floor(stock[item] / amount)),
+  );
 
 export const orderCost = (order: Order) =>
   INGREDIENTS.reduce((sum, item) => sum + order[item] * BUNDLES[item].price, 0);
 
-const servings: Readonly<Record<Ingredient, (stock: Stock) => number>> = {
+const servings: Readonly<
+  Record<Ingredient, (stock: Stock, pot: Pot) => number>
+> = {
   noodle: (stock) => stock.noodle,
   negi: (stock) => stock.negi + stock.cutNegi,
   egg: (stock) => stock.egg + stock.cutEgg,
-  bone: (stock) => stock.broth + stock.bone * POT_SERVINGS,
+  bone: brothAhead,
 };
 
 const servingsPerBundle = (item: Ingredient) =>
@@ -44,15 +49,17 @@ export function suggestOrder({
   day,
   money,
   stock,
+  pot,
 }: {
   readonly day: number;
   readonly money: number;
   readonly stock: Stock;
+  readonly pot: Pot;
 }): { readonly order: Order; readonly short: boolean } {
   const guests = guestsPerNight(day);
   const order = { ...NO_ORDER };
   const ready = (item: Ingredient) =>
-    servings[item](stock) + order[item] * servingsPerBundle(item);
+    servings[item](stock, pot) + order[item] * servingsPerBundle(item);
   for (;;) {
     const [least] = INGREDIENTS.filter((item) => ready(item) < guests).sort(
       (a, b) => ready(a) - ready(b),
