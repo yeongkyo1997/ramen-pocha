@@ -619,11 +619,11 @@ body {
   font-size: 12px;
 }
 
-.jobs > .job {
+#hud .jobs > .job {
   grid-column: span 2;
 }
 
-.jobs > .job.split {
+#hud .jobs > .job.split {
   grid-column: span 3;
 }
 
